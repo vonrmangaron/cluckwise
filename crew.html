@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- Size lock: the crew app is drawn at its own sizes, not the phone's text-size setting (see js/crew-viewport.js). -->
+<meta name="text-scale" content="scale">
+<script src="js/crew-viewport.js"></script>
+<title>Cluckwise Crew</title>
+<meta name="description" content="Today's farm jobs for the crew.">
+<link rel="icon" type="image/png" href="icons/icon-crew-192.png">
+<link rel="apple-touch-icon" href="icons/icon-crew-192.png">
+<link rel="manifest" href="manifest-crew.json">
+<meta name="theme-color" content="#FFFFFF">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cluckwise Crew">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/crew.css">
+<script src="js/ios.js"></script>
+<script src="js/config.js"></script>
+<script src="js/store.js"></script>
+<script src="js/core.js"></script>
+<script src="js/farmkey.js"></script>
+<script src="js/guide.js"></script>
+</head>
+<body>
+
+<div class="loading-overlay show" id="loadingOverlay">
+  <div class="spinner"></div>
+  <div class="loading-text">Loading today's tasks…</div>
+</div>
+
+<div class="loading-overlay" id="loadErrorOverlay">
+  <div class="error-icon">⚠️</div>
+  <h2 style="font-size:17px;" id="loadErrTitle">Couldn't load your data</h2>
+  <div class="loading-text" style="max-width:320px;" id="loadErrText">Check your internet connection, or that your farm name is still correct.</div>
+  <button class="btn-primary" id="retryLoadBtn" style="max-width:220px;">Try again</button>
+  <button class="btn-secondary" id="openSettingsFromErrorBtn" style="max-width:220px;">Open Settings</button>
+</div>
+
+<div class="join-overlay" id="joinOverlay" role="dialog" aria-modal="true" aria-labelledby="joinTitle">
+  <div class="join-card">
+    <img class="join-logo" src="icons/icon-192.png" alt="">
+    <h2 id="joinTitle">Join your farm</h2>
+    <p class="join-sub" id="joinSub">Enter the farm name and password your manager gave you.</p>
+    <p class="join-alert" id="joinAlert" hidden></p>
+    <form id="joinStep1" novalidate>
+      <label class="field-label" for="joinFarmInput" id="joinFarmLabel">Farm name</label>
+      <input type="text" id="joinFarmInput" autocomplete="off" autocapitalize="words" spellcheck="false">
+      <label class="field-label" for="joinPwInput" id="joinPwLabel">Farm password</label>
+      <input type="password" id="joinPwInput" autocomplete="current-password">
+      <p class="join-error" id="joinError1" role="alert"></p>
+      <button type="submit" class="btn-primary" id="joinContinueBtn">Continue</button>
+    </form>
+    <form id="joinStep2" novalidate hidden>
+      <p class="join-farm-ok" id="joinFarmOk"></p>
+      <label class="field-label" for="joinNameInput" id="joinNameLabel">Your name</label>
+      <input type="text" id="joinNameInput" maxlength="40" autocomplete="name" autocapitalize="words">
+      <p class="field-note" id="joinNameNote">Your manager will see this name.</p>
+      <p class="join-error" id="joinError2" role="alert"></p>
+      <button type="submit" class="btn-primary" id="joinBtn">Join farm</button>
+      <button type="button" class="btn-secondary" id="joinBackBtn">Back</button>
+    </form>
+    <div id="joinConfirm" class="join-confirm" hidden>
+      <p class="join-confirm-q" id="joinConfirmQ"></p>
+      <button type="button" class="btn-primary" id="joinSameBtn">Yes, that's me</button>
+      <p class="field-note join-confirm-sub" id="joinSameSub"></p>
+      <button type="button" class="btn-secondary" id="joinDiffBtn">No, I'm a different person</button>
+      <p class="join-error" id="joinError3" role="alert"></p>
+    </div>
+  </div>
+</div>
+
+<header class="app-header">
+  <div class="brand">
+    <img class="brand-icon" src="icons/icon-crew-192.png" alt="">
+    <div class="brand-text"><span class="name">Cluckwise</span><span class="accent"> Crew</span></div>
+  </div>
+  <div class="header-actions">
+    <button class="sync-status local" id="syncIndicator" type="button" aria-label="Sync status"><span class="sync-dot"></span><span class="sync-count" id="syncCount"></span><span class="sync-label" id="syncLabel"></span><span class="sync-short" id="syncShort"></span></button>
+    <button class="icon-btn" id="overdueBtn" title="Overdue tasks" aria-label="Overdue tasks">🔔<span class="notif-badge hidden" id="overdueBadge">0</span></button>
+    <button class="icon-btn" id="settingsBtn" title="Settings" aria-label="Settings" hidden>⚙</button>
+  </div>
+</header>
+
+<div class="pull-refresh-indicator" id="pullRefreshIndicator"><div class="pr-spinner"></div></div>
+
+<main class="dashboard" id="dashboardWrap">
+  <div id="foCrew"></div>
+  <div class="day-card" id="dayCard">
+    <button class="wx-now-btn" id="wxNowBtn" type="button" hidden><span class="wnb-ic"></span><span class="wnb-t"></span><span class="wnb-l"></span></button>
+    <div class="dc-top">
+      <div class="dc-center">
+        <span class="dc-eyebrow" id="dcEyebrow"></span>
+        <span class="dc-main" id="dcMain">Today</span>
+        <div class="dc-progress"><span class="dc-sub" id="dcSub"></span><span class="dc-pbar" aria-hidden="true"><span id="dcPbar"></span></span></div>
+      </div>
+      <div class="dc-nav">
+        <button class="dc-arrow" id="dcPrev" type="button" aria-label="Previous day">‹</button>
+        <button class="dc-arrow" id="dcNext" type="button" aria-label="Next day">›</button>
+      </div>
+      <div class="dc-ring" id="dcRing" aria-hidden="true" hidden><span class="dc-ring-inner" id="dcRingText">0/0</span></div>
+    </div>
+    <div class="dc-meta">
+      <div class="dc-chips" id="dcChips"></div>
+      <button class="dc-today" id="dcToday" type="button" hidden><span aria-hidden="true">↺</span><span id="dcTodayLbl">Back to today</span></button>
+    </div>
+    <div id="auditBarSection"></div>
+  </div>
+
+  <div class="wide-grid">
+    <div>
+      <div class="agenda-filter" id="agendaFilterBar"></div>
+      <div id="taskListSection"></div>
+    </div>
+    <div id="auditsCol">
+      <div class="section-head"><h2 id="upcomingAuditsTitle">Upcoming Audits</h2></div>
+      <div id="auditsSection"></div>
+    </div>
+  </div>
+
+</main>
+
+<main class="dashboard guide-page" id="guidePage" hidden>
+  <div id="guideBody"></div>
+</main>
+
+<main class="dashboard batch-page" id="batchPage" hidden>
+  <div id="batchPageBody"></div>
+</main>
+
+<main class="dashboard mtt-page" id="mtTodayPage" hidden>
+  <button type="button" class="mtt-back" id="mttBack"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span id="mttBackLbl">Today's tasks</span></button>
+  <h2 class="mtt-title" id="mttTitle">Maintenance for today</h2>
+  <p class="mtt-sub" id="mttSub"></p>
+  <div class="mtt-note" id="mttNote" hidden></div>
+  <div class="mtt-stats" id="mttStats"></div>
+  <div class="mtt-list" id="mttList"></div>
+</main>
+<div class="mtt-viewer" id="mttPhotoView" hidden><img alt=""><button type="button" class="mtt-viewer-x" aria-label="Close">✕</button></div>
+
+<nav class="v-tabbar" id="vTabbar" aria-label="Main">
+  <button type="button" class="active" data-tab="today"><svg class="vt-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/><path d="m9 15 2 2 4-4"/></svg><span id="navTodayLbl">Today</span></button>
+
+  <button type="button" data-tab="guide"><svg class="vt-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h6a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4z"/><path d="M20 4h-6a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h7z"/></svg><span id="navGuideLbl">Guide</span></button>
+  <button type="button" data-tab="report"><svg class="vt-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"/><path d="M12.5 7v4"/><path d="M12.5 14h.01"/></svg><span class="vt-fab-ring"></span><span id="navReportLbl">Report</span></button>
+  <button type="button" data-tab="batch"><svg class="vt-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21V10l9-6 9 6v11"/><path d="M9 21v-6h6v6"/></svg><span id="navBatchLbl">Batch</span></button>
+  <button type="button" data-tab="menu"><svg class="vt-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span id="navMenuLbl">Menu</span><span class="vt-dot" id="menuDot" hidden></span></button>
+</nav>
+
+<button class="report-fab" id="reportProblemBtn" title="Report" aria-label="Report" hidden>
+  <span class="report-fab-icon">📸</span>
+  <span id="reportFabLabel">Report</span>
+</button>
+
+<div class="scrim" id="scrim"></div>
+
+<div class="modal" id="overdueTransferModal">
+  <div class="modal-head"><h2 id="overdueModalTitle">Overdue tasks</h2><button id="closeOverdueTransferModal" aria-label="Close">✕</button></div>
+  <div class="modal-body">
+    <p id="overdueIntro" style="font-size:13.5px;color:var(--muted);margin:0 0 14px;line-height:1.6;">You have <strong id="overdueTransferCount">0</strong> task(s) from past days still open. Mark them done below if they're finished, or let your manager know so they can reschedule them.</p>
+    <div id="overdueTransferList"></div>
+    <button class="btn-secondary" id="dismissOverdueTransfer" style="margin-top:14px;">Got it</button>
+  </div>
+</div>
+
+<div class="sheet" id="settingsSheet">
+  <div class="sheet-handle"></div>
+  <div class="sheet-head"><h2 id="settingsTitle">Settings</h2><button id="closeSettings" aria-label="Close">✕</button></div>
+  <div class="sheet-body">
+    <button type="button" class="menu-issues" id="openIssuesBtn"><span class="mi-flag">🚩</span><span class="mi-text"><b id="issuesBtnTitle">Issues</b><small id="issuesBtnSub">Reports and their status</small></span><span class="vt-dot" id="issuesDot" hidden></span><span class="mi-go">›</span></button>
+    <span class="field-label" id="fontSizeLabel">Task text size</span>
+    <select id="setFontSize">
+      <option value="small" id="fontSizeSmallOpt">Small</option>
+      <option value="medium" id="fontSizeMediumOpt">Medium</option>
+      <option value="large" id="fontSizeLargeOpt">Large</option>
+    </select>
+    <p class="field-note" id="fontSizeNote">This only changes how it looks on this device. Colors and theme follow whatever the manager has set in the main app.</p>
+
+    <span class="field-label" id="languageLabel">Language</span>
+    <select id="setLanguage">
+      <option value="en">English</option>
+      <option value="es">Español</option>
+      <option value="tl">Tagalog</option>
+      <option value="id">Bahasa Indonesia</option>
+    </select>
+
+    <span class="field-label" id="farmConnLabel">Farm connection</span>
+    <div class="status-line" id="githubStatus">Not connected</div>
+    <input type="text" id="githubPathInput" placeholder="e.g. Riverside Farm" hidden>
+    <p class="field-note" id="farmNameNote" hidden>⚠️ Enter the exact farm name your farm owner gave you.</p>
+    <button class="btn-primary" id="connectGithubBtn" hidden>Connect</button>
+    <button class="btn-secondary" id="syncGithubBtn">Refresh now</button>
+    <button class="btn-secondary join-leave" id="leaveFarmBtn">Leave this farm</button>
+    <p class="field-note" id="weatherStatusNote"></p>
+    <p class="field-note" id="appVersion" style="text-align:center;margin-top:14px;"></p>
+    <p class="field-note" style="text-align:center;margin-top:2px;"><span id="footerText">Cluckwise Crew — mark tasks done, report</span> • Made by Von Mangaron</p>
+  </div>
+</div>
+
+<!-- Hourly weather sheet -->
+<div class="sheet" id="issuesSheet">
+  <div class="sheet-handle"></div>
+  <div class="sheet-head"><h2 id="issuesTitle">Issues</h2><button id="closeIssues" aria-label="Close">✕</button></div>
+  <div class="sheet-body">
+    <div class="iss-seg" id="issSeg"><button type="button" class="active" data-iss="mine" id="issMineBtn">Mine</button><button type="button" data-iss="all" id="issAllBtn">All farm</button></div>
+    <div id="issuesList"></div>
+  </div>
+</div>
+
+<div class="sheet" id="wxSheet">
+  <div class="sheet-handle"></div>
+  <div class="sheet-head"><h2 id="wxSheetTitle">Weather</h2><button id="closeWxSheet" aria-label="Close">✕</button></div>
+  <div class="sheet-body" id="wxSheetBody"></div>
+</div>
+
+<!-- Report Problem Sheet -->
+<div class="sheet" id="reportProblemSheet">
+  <div class="sheet-handle"></div>
+  <div class="sheet-head"><h2 id="reportProblemTitle">Report Problem</h2><button id="closeReportProblem" aria-label="Close">✕</button></div>
+  <div class="sheet-body">
+    <span class="field-label" id="photoLabel">Photo</span>
+    <div class="photo-capture" id="photoCapture">
+      <input type="file" accept="image/*" capture="environment" id="photoInput" hidden>
+      <div class="photo-capture-empty" id="photoCaptureEmpty">
+        <div class="photo-capture-icon">📷</div>
+        <div class="photo-capture-text" id="photoCaptureText">Tap to take photo</div>
+      </div>
+      <img class="photo-preview" id="photoPreview" alt="" hidden>
+      <button class="photo-retake" id="photoRetake" type="button" hidden>Retake</button>
+    </div>
+
+    <span class="field-label" id="problemTypeLabel">What's the problem?</span>
+    <div class="type-grid" id="typeGrid" role="group" aria-labelledby="problemTypeLabel"></div>
+    <input type="text" id="otherTypeInput" maxlength="40" placeholder="Type the problem" aria-label="Type the problem" hidden>
+
+    <span class="field-label" id="urgLabel">How urgent?</span>
+    <div class="loc-seg urg-seg" role="radiogroup" aria-labelledby="urgLabel">
+      <button type="button" class="loc-opt selected" data-urgent="0" role="radio" aria-checked="true" id="urgNormalBtn">Can wait</button>
+      <button type="button" class="loc-opt" data-urgent="1" role="radio" aria-checked="false" id="urgUrgentBtn">🔴 Urgent — fix now</button>
+    </div>
+
+    <span class="field-label" id="shedLabel">Where is it?</span>
+    <div class="loc-seg" role="radiogroup" aria-labelledby="shedLabel">
+      <button type="button" class="loc-opt selected" data-loc="shed" role="radio" aria-checked="true" id="locShedBtn">In a shed</button>
+      <button type="button" class="loc-opt" data-loc="farm" role="radio" aria-checked="false" id="locFarmBtn">Around the farm</button>
+    </div>
+    <div id="locShedRow">
+      <input type="number" id="shedInput" inputmode="numeric" min="1" max="99" placeholder="Shed number, e.g. 3" aria-label="Shed number">
+    </div>
+    <div id="locFarmRow" hidden>
+      <div class="loc-chips" id="placeChips"></div>
+      <input type="text" id="placeInput" maxlength="40" placeholder="Or type the place, e.g. Pump house" aria-label="Place on the farm">
+    </div>
+
+    <span class="field-label"><span id="notesLabel">Where in the shed?</span> <span class="opt-tag" id="notesOptional">(optional)</span></span>
+    <textarea id="notesInput" rows="2" maxlength="200" placeholder="e.g. Back left corner, near feeder line 2"></textarea>
+
+    <span class="field-label" id="nameLabel">Your Name</span>
+    <input type="text" id="nameInput" maxlength="40" placeholder="Your name">
+
+    <button class="btn-primary" id="submitReportBtn" disabled>Submit Report</button>
+    <p class="field-note" id="submitHint" style="text-align:center;">Fill in the photo, problem and place to send.</p>
+  </div>
+</div>
+<script src="js/crew.js"></script>
+<script src="js/register-sw.js"></script>
+</body>
+</html>

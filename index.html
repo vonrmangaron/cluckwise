@@ -1,0 +1,1135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cluckwise</title>
+<meta name="description" content="Plan the farm's jobs, shed preparation and maintenance.">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#FFFFFF">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cluckwise">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/css/bootstrap.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/manager.css">
+<script src="js/ios.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/store.js"></script>
+<script src="js/localfarm.js"></script>
+<script src="js/core.js"></script>
+<script src="js/farmsync.js"></script>
+<script src="js/taskstore.js"></script>
+<script src="js/farmkey.js"></script>
+<script src="js/guide.js"></script>
+<script src="js/guide-edit.js"></script>
+</head>
+<body>
+
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="loading-spinner"></div>
+  <div class="loading-text">Loading latest data…</div>
+</div>
+
+<div class="loading-overlay" id="loadErrorOverlay" style="gap:16px;">
+  <div style="font-size:32px;">⚠️</div>
+  <div class="loading-text" style="font-size:15px;color:var(--ink);">Couldn't load your data</div>
+  <div class="loading-text" style="font-weight:400;max-width:320px;text-align:center;">Check your internet connection, or that your farm name is still correct.</div>
+  <div style="display:flex;gap:10px;">
+    <button class="btn-app" id="retryLoadBtn" style="width:auto;padding:10px 20px;">Retry</button>
+    <button class="btn-app" id="openSettingsFromErrorBtn" style="width:auto;padding:10px 20px;background:var(--surface-soft);color:var(--ink);border:1px solid var(--line);">Open Settings</button>
+  </div>
+</div>
+
+<!-- First time on a device: set up a farm, or join one that is already shared (js/manager.js › openWelcome) -->
+<div class="cw-welcome" id="cwWelcome" hidden role="dialog" aria-modal="true" aria-labelledby="wTitle">
+  <div class="cw-welcome-card">
+    <button type="button" class="cw-welcome-x" data-wclose aria-label="Close" title="Close">✕</button>
+    <img class="cw-welcome-logo" src="icons/icon-192.png" alt="">
+    <section data-wstep="start">
+      <h1 id="wTitle">Welcome to Cluckwise</h1>
+      <p class="cw-welcome-lead">Plan your farm's jobs, shed preparation and maintenance in one place.</p>
+      <button type="button" class="cw-big-btn primary" data-wgo="new"><b>Set up a new farm</b><span>Start with an empty planner</span></button>
+      <button type="button" class="cw-big-btn" data-wgo="join"><b>Join a farm that's already shared</b><span>Your farm is already on Cluckwise on another device</span></button>
+    </section>
+    <form data-wstep="new" id="wNewForm" hidden autocomplete="off">
+      <h1>Set up a new farm</h1>
+      <label class="cw-field"><span>Farm name</span><input type="text" id="wFarmName" maxlength="40" placeholder="e.g. Riverside Farm" required></label>
+      <label class="cw-field"><span>Your name</span><input type="text" id="wMgrName" maxlength="60" placeholder="e.g. Sam" autocomplete="name"></label>
+      <p class="cw-welcome-note">Everything stays on this device. To use it on other devices or give your crew the Crew app, share the farm later in Settings.</p>
+      <p class="cw-welcome-err" id="wNewErr" role="alert"></p>
+      <div class="cw-welcome-btns"><button type="button" class="cw-btn" data-wgo="start">Back</button><button type="submit" class="cw-btn primary">Create farm</button></div>
+    </form>
+    <form data-wstep="join" id="wJoinForm" hidden autocomplete="on">
+      <h1>Join a shared farm</h1>
+      <label class="cw-field"><span>Farm name</span><input type="text" id="wJoinName" maxlength="40" placeholder="The name the farm was shared with" required autocomplete="organization"></label>
+      <label class="cw-field"><span>Manager password</span><input type="password" id="wJoinPw" required autocomplete="current-password"></label>
+      <label class="cw-field"><span>Your name</span><input type="text" id="wJoinMe" maxlength="60" placeholder="e.g. Sam" autocomplete="name"></label>
+      <p class="cw-welcome-note">Crew members use the Crew app instead, with the crew password.</p>
+      <p class="cw-welcome-err" id="wJoinErr" role="alert"></p>
+      <div class="cw-welcome-btns"><button type="button" class="cw-btn" data-wgo="start">Back</button><button type="submit" class="cw-btn primary">Join farm</button></div>
+    </form>
+  </div>
+</div>
+
+<div class="shell">
+  <nav class="app-rail" id="appRail" aria-label="Main">
+    <img class="ar-logo" src="icons/icon-192.png" alt="Cluckwise">
+    <button type="button" class="ar-btn active" data-ar="tasks" title="Planner: calendar, list and board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/></svg><span>Planner</span></button>
+    <button type="button" class="ar-btn" data-ar="batch" title="Batches and audits"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l10 5-10 5L2 7z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg><span>Batch</span></button>
+    <button type="button" class="ar-btn" data-ar="maint" title="Maintenance: problems reported on the farm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg><span>Maintenance</span><b class="ar-badge" id="arMaintBadge" hidden></b></button>
+    <button type="button" class="ar-btn" data-ar="routine" title="Routine Tracker: recurring farm jobs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg><span>Routine</span></button>
+    <button type="button" class="ar-btn" data-ar="prep" title="Shed preparation checklists"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 3 11.5 10.5"/><path d="M9.5 9.5 14.5 14.5"/><path d="M9.5 9.5 5 14c-1.2 1.2-1.6 3.3-1 5l.4 1 1-.4c1.7-.6 3.8-.2 5-1.4l4.1-3.7"/><path d="M7.5 16.5 6 18"/></svg><span>Prep</span><b class="ar-badge prep-badge" id="arPrepBadge" hidden></b></button>
+    <button type="button" class="ar-btn" data-ar="guide" title="Farm guide: targets for the batch age"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h6a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4z"/><path d="M20 4h-6a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h7z"/></svg><span>Guide</span></button>
+    <button type="button" class="ar-btn" data-ar="history" title="History of changes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg><span>History</span></button>
+    <div class="ar-space"></div>
+        <button type="button" class="ar-btn ar-sm" data-ar="theme" title="Light or dark mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span>Theme</span></button>
+    <button type="button" class="ar-btn ar-sm" data-ar="settings" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Settings</span></button>
+  </nav>
+  <div class="topbar">
+    <div class="topbar-left">
+      <button class="sidebar-toggle" id="sidebarToggleBtn" aria-label="Open menu">☰</button>
+      <button type="button" class="sb-expand" id="sbExpandBtn" title="Show sidebar" aria-label="Show sidebar"><svg class="tb-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+      <div class="brand"><img class="brand-icon" src="icons/icon-192.png" alt="">Cluckwise</div>
+      <div class="nav-group" id="navGroup">
+        <button class="icon-btn" id="prevBtn" aria-label="Previous">‹</button>
+        <span class="toolbar-label" id="periodLabel"></span>
+        <button class="icon-btn" id="nextBtn" aria-label="Next">›</button>
+        <button type="button" class="icon-btn kb-fold-top" id="kbFoldTop" hidden></button>
+        <div class="calendar-density-wrap" id="calendarDensityWrap">
+          <button class="calendar-density-btn" id="calendarDensityBtn" aria-haspopup="true" aria-expanded="false" title="Choose calendar view">
+            <span id="calendarDensityLabel">Month</span>
+            <span class="cd-chevron">▾</span>
+          </button>
+          <div class="calendar-density-pop" id="calendarDensityPop">
+            <button type="button" data-density="year">Year</button>
+            <button type="button" data-density="month">Month</button>
+            <button type="button" data-density="day">Day</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <button type="button" class="btn-report-top" id="topReportBtn" title="Report a problem on the farm (a photo is optional)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"/><path d="M12.5 7v4"/><path d="M12.5 14h.01"/></svg><span>Report a problem</span></button>
+      <button class="btn-today" id="todayBtn">Today</button>
+      <button class="icon-btn tb-search" id="searchBtn" title="Search ( / or Ctrl+K )" aria-label="Search"><svg class="tb-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="tb-label">Search</span><kbd class="tb-kbd">/</kbd></button>
+      <div class="tb-group" role="group" aria-label="Farm tools">
+        <button class="btn-history" id="historyBtn" title="History of changes"><svg class="tb-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg><span class="tb-label">History</span></button>
+        <button class="btn-history" id="mlogBtn" title="Routine Tracker: plan and log recurring farm jobs"><svg class="tb-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg><span class="tb-label">Routines</span></button>
+        <button class="btn-history" id="guideBtn" title="Farm guide: targets for the batch age and quick checks"><svg class="tb-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h6a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4z"/><path d="M20 4h-6a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h7z"/></svg><span class="tb-label">Guide</span></button>
+        <button class="btn-history notif-btn" id="reportsBtn" title="Reports"><svg class="tb-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"/><path d="M12.5 7v4"/><path d="M12.5 14h.01"/></svg><span class="tb-label">Reports</span><span class="notif-badge hidden" id="reportsBadge">0</span></button>
+      </div>
+      <span class="tb-divider" aria-hidden="true"></span>
+      <button class="icon-btn notif-btn" id="overdueBtn" title="Past due tasks" aria-label="Past due tasks"><svg class="tb-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="notif-badge hidden" id="overdueBadge">0</span></button>
+      <button class="icon-btn" id="themeToggleBtn" title="Switch to dark mode" aria-label="Toggle dark mode"><svg class="tb-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+      <button class="icon-btn" id="cwSettingsBtn" title="Settings" aria-label="Settings"><svg class="tb-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+      <span class="sync-status local" id="saveIndicator" title="Sync status"><span class="sync-dot"></span><span class="sync-label">Local only</span></span>
+    </div>
+  </div>
+  <div class="barn-stripe"></div>
+
+  <div class="main">
+    <aside class="sidebar">
+      <div class="sb-mobile-head"><h2>Manage farm</h2><button type="button" class="sb-mobile-close" id="sbMobileClose" aria-label="Close"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+      <nav class="sb-rail" id="sbRail" aria-label="Sidebar">
+        <img class="sr-logo" src="icons/icon-192.png" alt="Cluckwise">
+        <button type="button" class="sr-btn sr-expand" id="srExpandBtn" title="Show sidebar" aria-label="Show sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="M13 10l2 2-2 2"/></svg></button>
+        <div class="sr-sep"></div>
+        <button type="button" class="sr-btn" data-rail="newaudit" title="New audit" aria-label="New audit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12l2 2 4-4"/></svg></button>
+        <button type="button" class="sr-batch" id="srBatchBtn" hidden></button>
+        <div class="sr-sep"></div>
+        <button type="button" class="sr-btn" data-rail="frequent" title="Frequent tasks" aria-label="Frequent tasks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></button>
+        <button type="button" class="sr-btn" data-rail="backlog" title="Backlog" aria-label="Backlog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/></svg><span class="sr-badge" id="srBacklogCount" hidden></span></button>
+        <button type="button" class="sr-btn" data-rail="batches" title="Batches" aria-label="Batches"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l10 5-10 5L2 7z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg></button>
+        <button type="button" class="sr-btn" data-rail="events" title="Audits" aria-label="Audits"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></button>
+      </nav>
+      <div class="sb-brand">
+        <img class="brand-icon" src="icons/icon-192.png" alt="">
+        <span class="sb-brand-name" id="sbFarmName">Cluckwise</span>
+        <span class="sb-panel-head" aria-live="polite"></span>
+        <button type="button" class="sb-collapse" id="sbCollapseBtn" title="Hide sidebar" aria-label="Hide sidebar"><svg class="tb-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+      </div>
+      <div class="quick-actions">
+        <button class="btn-create-wide batch" id="openBatchModalBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New batch</button>
+        <button class="btn-create-wide audit" id="openEventModalBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12l2 2 4-4"/></svg>New audit</button>
+      </div>
+      <div id="sbActiveBatch"></div>
+      <div id="auditPrepSidebar"></div>
+      <div class="sb-divider"></div>
+
+      <div class="sb-panel-title" id="cwSbPanelTitle" aria-hidden="true"></div>
+      <label class="sb-find" id="sbFind"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="sbFindInput" placeholder="Find a task" autocomplete="off" aria-label="Find a frequent or backlog task"></label>
+      <section class="sb-sec" id="repeatSec">
+        <div class="sb-sec-h">
+          <h2 class="sb-sec-heading"><button type="button" class="sb-sec-toggle" id="repeatCollapseBtn" aria-controls="repeatSectionBody"><svg class="sb-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg><span>Repeat tasks</span><span class="sb-count" id="repeatCount"></span></button></h2>
+        </div>
+        <div class="collapsible-section" id="repeatSectionBody">
+          <div class="collapsible-inner">
+          <div class="repeat-list" id="repeatList"></div>
+          </div>
+        </div>
+      </section>
+      <section class="sb-sec">
+        <div class="sb-sec-h">
+          <h2 class="sb-sec-heading"><button type="button" class="sb-sec-toggle" id="frequentCollapseBtn" aria-controls="frequentSectionBody"><svg class="sb-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg><span id="frequentTasksHeader">Frequent tasks</span><span class="sb-count" id="frequentCount"></span></button></h2>
+          <button type="button" class="sb-icon-btn" id="quickFrequentAddBtn" title="Add the Frequent Task Checklist" aria-label="Add the Frequent Task Checklist"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        </div>
+        <div class="collapsible-section" id="frequentSectionBody">
+          <div class="collapsible-inner">
+          <div class="frequent-list" id="frequentList" data-date="frequent-source"></div>
+          <div id="frequentMore"></div>
+          </div>
+        </div>
+      </section>
+      <section class="sb-sec">
+        <div class="sb-sec-h">
+          <h2 class="sb-sec-heading"><button type="button" class="sb-sec-toggle" id="backlogCollapseBtn" aria-controls="backlogSectionBody"><svg class="sb-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg><span id="backlogHeader">Backlog</span><span class="sb-count" id="backlogCount"></span></button></h2>
+        </div>
+        <div class="collapsible-section" id="backlogSectionBody">
+          <div class="collapsible-inner">
+          <div class="backlog-list" id="backlogList" data-date="backlog"></div>
+          </div>
+        </div>
+      </section>
+      <section class="sb-sec">
+        <div class="sb-sec-h">
+          <h2 class="sb-sec-heading"><button type="button" class="sb-sec-toggle" id="batchesCollapseBtn" aria-controls="batchesSectionBody"><svg class="sb-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg><span id="batchesHeader">Batches</span><span class="sb-count" id="batchesCount"></span></button></h2>
+        </div>
+        <div class="collapsible-section" id="batchesSectionBody">
+          <div class="collapsible-inner">
+          <div class="batches-list" id="batchesList"></div>
+          </div>
+        </div>
+      </section>
+      <section class="sb-sec">
+        <div class="sb-sec-h">
+          <h2 class="sb-sec-heading"><button type="button" class="sb-sec-toggle" id="eventsCollapseBtn" aria-controls="eventsSectionBody"><svg class="sb-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg><span id="eventsHeader">Audits</span><span class="sb-count" id="eventsCount"></span></button></h2>
+        </div>
+        <div class="collapsible-section" id="eventsSectionBody">
+          <div class="collapsible-inner">
+          <div class="events-list" id="eventsList"></div>
+          </div>
+        </div>
+      </section>
+      <div class="sb-foot" id="sbFoot">
+        <button type="button" class="sb-foot-btn primary sbf-tasks" id="sbfAddTask"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add task</button>
+        <button type="button" class="sb-foot-btn sbf-batch" id="sbfNewAudit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12l2 2 4-4"/></svg>New audit</button>
+      </div>
+    </aside>
+
+    <div class="calendar-wrap-outer">
+      <div class="pull-refresh-indicator" id="pullRefreshIndicator"><div class="pr-spinner"></div></div>
+      <section class="calendar-wrap" id="calendarWrap"></section>
+    </div>
+  </div>
+
+</div>
+
+<nav class="mode-dock" id="modeDock" aria-label="Switch view">
+  <button type="button" class="md-btn active" id="viewCalendarBtn"><span class="md-ic">📅</span><span>Calendar</span></button>
+  <button type="button" class="md-btn" id="viewListBtn"><span class="md-ic">📋</span><span>List</span></button>
+  <button type="button" class="md-btn" id="viewKanbanBtn"><span class="md-ic">🗂️</span><span>Board</span></button>
+</nav>
+
+<nav class="bottom-nav" id="bottomNav">
+  <button id="navAgendaBtn"><span class="bn-icon"><svg class="bn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/></svg></span>Agenda</button>
+  <button id="navMonthBtn"><span class="bn-icon"><svg class="bn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg></span>Calendar</button>
+  <button id="navBoardBtn"><span class="bn-icon"><svg class="bn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/></svg></span>Board</button>
+  <button id="navBatchBtn"><span class="bn-icon"><svg class="bn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21V10l9-6 9 6v11"/><path d="M9 21v-6h6v6"/></svg></span>Batch</button>
+  <button id="navMoreBtn"><span class="bn-icon"><svg class="bn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></span>Menu</button>
+</nav>
+
+<div class="fab-dock" id="fabDock">
+  <div class="fab-items" id="fabItems">
+    <button class="fab-add" data-label="Add tasks" id="quickAddFabBtn" title="Add" aria-label="Add">+</button>
+    <button class="fab-report" data-label="New report" id="fabReportBtn" title="New report" aria-label="New report"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"/><path d="M12.5 7v4"/><path d="M12.5 14h.01"/></svg></button>
+    <button class="fab-notif" data-label="Notifications" id="fabNotifBtn" title="Past due tasks" aria-label="Past due tasks">🔔<span class="notif-badge hidden" id="fabNotifBadge">0</span></button>
+    <button class="fab-viewer" data-label="Crew app" id="fabViewerBtn" title="Open the Crew app" aria-label="Open the Crew app">👁️</button>
+    <button class="fab-delete" data-label="Bulk delete" id="bulkDeleteModalBtn" title="Bulk delete tasks" aria-label="Bulk delete tasks">🗑️</button>
+  </div>
+  <button type="button" class="fab-toggle" id="fabToggle" aria-expanded="false" aria-label="Quick actions" title="Quick actions"><svg class="ft-open" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><circle cx="7" cy="7" r="2.2"/><circle cx="17" cy="7" r="2.2"/><circle cx="7" cy="17" r="2.2"/><circle cx="17" cy="17" r="2.2"/></svg><svg class="ft-close" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><span class="ft-dot" aria-hidden="true"></span></button>
+</div>
+
+<section class="mlog-page" id="mlogPage" aria-label="Routine Tracker">
+  <header class="mlog-head">
+    <button type="button" class="mlog-back" id="mlogCloseBtn" aria-label="Back to calendar" title="Back (Esc)">←</button>
+    <div class="mlog-title">
+      <h2>Routine Tracker</h2>
+      <div class="mlog-sub" id="mlogSub"></div>
+    </div>
+    <button type="button" class="btn-app prep-std-btn" id="prepStdBtn" hidden title="The lists new Shed Preparation Checklists start from">Templates</button>
+    <button type="button" class="btn-app mlog-add" id="mlogAddBtn">+ Track task</button>
+  </header>
+  <div class="mlog-toolbar">
+    <div class="mlog-controls">
+      <div class="mlog-seg" id="mlogRangeSeg" role="group" aria-label="Date range">
+        <button type="button" data-range="7">7 days</button>
+        <button type="button" data-range="14">14 days</button>
+        <button type="button" data-range="30">30 days</button>
+        <button type="button" data-range="custom">Custom</button>
+      </div>
+      <div class="mlog-custom hidden" id="mlogCustom">
+        <input type="date" id="mlogFrom" aria-label="From date">
+        <span>to</span>
+        <input type="date" id="mlogTo" aria-label="To date">
+      </div>
+      <div class="mlog-filters">
+        <input type="search" id="mlogSearch" placeholder="Search tasks…" autocomplete="off" aria-label="Search tracked tasks">
+        <select id="mlogShedFilter" aria-label="Filter by shed"></select>
+        <select id="mlogCatFilter" aria-label="Filter by category"></select>
+        <select id="mlogSort" aria-label="Sort">
+          <option value="urgency">Most urgent first</option>
+          <option value="name">Name A–Z</option>
+          <option value="shed">By shed</option>
+        </select>
+      </div>
+    </div>
+  </div>
+  <div class="mlog-main" id="mlogMain"></div>
+  <div class="prep-main" id="prepMain" hidden></div>
+</section>
+<div class="form-modal prep-modal pmt-rpm" id="prepRpModal" role="dialog" aria-modal="true" aria-labelledby="prepRpTitle">
+  <div class="form-modal-head"><h2 id="prepRpTitle">Maintenance report</h2><button type="button" data-prep-close aria-label="Close">✕</button></div>
+  <div class="form-modal-body" id="prepRpBody"></div>
+</div>
+<div class="form-modal prep-modal psg-modal" id="prepSignModal" role="dialog" aria-modal="true" aria-labelledby="prepSignTitle">
+  <div class="form-modal-head"><h2 id="prepSignTitle">Ready for placement</h2><button type="button" data-prep-close aria-label="Close">✕</button></div>
+  <div class="form-modal-body" id="prepSignBody"></div>
+</div>
+<div class="form-modal prep-modal" id="prepNoteModal" role="dialog" aria-modal="true" aria-labelledby="prepNoteTitle">
+  <div class="form-modal-head"><h2 id="prepNoteTitle">📝 Note</h2><button type="button" data-prep-close aria-label="Close">✕</button></div>
+  <div class="form-modal-body prep-tm">
+    <div class="prep-tm-name" id="prepNoteName"></div><div class="pn-sub" id="prepNoteSub"></div>
+    <div class="pn-seg" id="prepNoteSeg" role="group" aria-label="Who the note is for"><button type="button" data-pn-scope="one" id="prepNoteOne">This shed only</button><button type="button" data-pn-scope="all">Every shed</button></div>
+    <textarea id="prepNoteText" maxlength="300" rows="3" placeholder="e.g. Cool room was not washed properly this batch — check behind the door seal"></textarea>
+    <label class="pn-keep"><input type="checkbox" id="prepNoteKeep"> Show again next batch</label>
+    <div class="pn-last" id="prepNoteLast" hidden></div>
+    <div class="prep-tm-btns"><button type="button" class="btn-ghost pn-del" id="prepNoteDel">Delete note</button><button type="button" class="btn-ghost" data-prep-close>Cancel</button><button type="button" class="btn-app" id="prepNoteSave">Save note</button></div>
+  </div>
+</div>
+<div class="form-modal prep-modal" id="prepTaskModal" role="dialog" aria-modal="true" aria-labelledby="prepTaskTitle">
+  <div class="form-modal-head"><h2 id="prepTaskTitle">Plan this item</h2><button type="button" data-prep-close aria-label="Close">✕</button></div>
+  <div class="form-modal-body prep-tm">
+    <div class="prep-tm-name" id="prepTaskName"></div><span class="prep-lab" id="prepTaskLab"></span>
+    <div class="prep-listbox" id="prepTaskListBox" hidden></div>
+    <label class="prep-tm-k" for="prepTaskTitleIn" id="prepTaskTitleK" hidden>Title</label>
+    <input type="text" id="prepTaskTitleIn" class="st-input" maxlength="80" hidden autocomplete="off">
+    <label class="prep-tm-k" id="prepTaskPrevK" hidden>Checklist</label>
+    <div class="prep-tprev" id="prepTaskPrev" hidden></div>
+    <label class="prep-apply" id="prepSecApplyRow" hidden><input type="checkbox" id="prepSecApply" checked> <span id="prepSecApplyTx">Also put this date on its items</span></label>
+    <label class="prep-tm-k prep-not-sec">How</label>
+    <div class="prep-kind prep-not-sec" id="prepTaskKind" role="radiogroup" aria-label="Task or date only"><button type="button" data-prep-kind="task" role="radio"><b>Task list</b><span>Shows in the workers' tasks for that day</span></button><button type="button" data-prep-kind="date" role="radio"><b>Date only</b><span>Just a date on the checklist — no task</span></button></div>
+    <label class="prep-tm-k">Day</label>
+    <div class="prep-chips" id="prepTaskDays"><button type="button" data-pday="0">Today</button><button type="button" data-pday="1">Tomorrow</button><input type="date" id="prepTaskDate" aria-label="Pick a day"></div>
+    <label class="prep-tm-k" for="prepTaskWho">Who</label>
+    <div class="prep-who">
+      <div class="assignee-chips" id="prepWhoChips"></div>
+      <div class="ai-icon-row"><input type="text" id="prepTaskWho" class="st-input" list="assigneeList" placeholder="Type a name or tap one below" maxlength="40" autocomplete="off"><button class="btn-ghost-ai" id="prepWhoAdd" title="Add this person (or press Enter)" aria-label="Add this person" type="button">+</button></div>
+      <div class="assignee-picks" id="prepWhoPicks" aria-label="Tap a name to add"></div>
+    </div>
+    <label class="prep-tm-k prep-only-task">Repeat</label>
+    <div class="prep-chips prep-only-task" id="prepTaskRepeat"><button type="button" data-prep-rep="0" class="on">Once</button><button type="button" data-prep-rep="1">Every day until done</button></div>
+    <div class="prep-tm-btns"><button type="button" class="btn-ghost prep-undate" id="prepTaskUndate" hidden>Remove date</button><button type="button" class="btn-ghost" data-prep-close>Cancel</button><button type="button" class="btn-ghost prep-sep" id="prepTaskSep" hidden>Make a separate task</button><button type="button" class="btn-app" id="prepTaskSave">Add to the task list</button></div>
+  </div>
+</div>
+<div class="form-modal prep-modal" id="prepSecModal" role="dialog" aria-modal="true" aria-labelledby="prepSecTitle">
+  <div class="form-modal-head"><h2 id="prepSecTitle">Add a section</h2><button type="button" data-prep-close aria-label="Close">✕</button></div>
+  <div class="form-modal-body prep-tm">
+    <span class="prep-lab" id="prepSecLab"></span>
+    <label class="prep-tm-k" for="prepSecName">Section name</label>
+    <input type="text" id="prepSecName" class="st-input prep-in" maxlength="80" placeholder="e.g. Final checks" autocomplete="off">
+    <label class="prep-tm-k">Items <span class="prep-opt">(optional)</span></label>
+    <div class="prep-sec-items" id="prepSecItems"></div>
+    <button type="button" class="prep-addrow" id="prepSecAddRow">＋ Add another item</button>
+    <p class="prep-tm-hint">Press Enter in an item to add the next one. Leave the items empty and the section is ticked on its own.</p>
+    <div class="prep-tm-btns"><button type="button" class="btn-ghost" data-prep-close>Cancel</button><button type="button" class="btn-app" id="prepSecSave">Add section</button></div>
+  </div>
+</div>
+<div class="dm-scrim" id="dayView" aria-hidden="true">
+  <div class="dm-box" role="dialog" aria-modal="true" aria-labelledby="dmTitle">
+    <div class="dm-head">
+      <div class="dm-hrow">
+        <span class="dm-cal" id="dmCal" aria-hidden="true"></span>
+        <div class="dm-t"><b id="dmTitle"></b><div class="dm-pills" id="dmSub"></div></div>
+        <div class="dm-x"><span class="dm-pn"><button type="button" class="dm-ib" id="dmPrev" aria-label="Previous day" title="Previous day (←)">‹</button><button type="button" class="dm-ib" id="dmNext" aria-label="Next day" title="Next day (→)">›</button></span><button type="button" class="dm-add" id="dmAdd" title="Add a task to this day">＋ Add task</button><button type="button" class="dm-ib dm-close" id="dmClose" aria-label="Close" title="Close (Esc)">✕</button></div>
+      </div>
+      <div class="dm-prog" id="dmProg"></div>
+      <div class="dm-filters" id="dmFilters" role="tablist" aria-label="Show"></div>
+    </div>
+    <div class="dm-body" id="dmGrid"></div>
+  </div>
+</div>
+<div class="form-modal prep-modal" id="prepTplsModal" role="dialog" aria-modal="true" aria-labelledby="prepTplsTitle">
+  <div class="form-modal-head"><h2 id="prepTplsTitle">Templates</h2><button type="button" data-prep-close aria-label="Close">✕</button></div>
+  <div class="form-modal-body prep-tm">
+    <p class="prep-tm-hint">New Shed Preparation Checklists start from the <b>default</b> template. When you start a checklist yourself you can pick any of them.</p>
+    <div class="prep-tpls" id="prepTplsList"></div>
+    <div class="prep-tm-btns"><button type="button" class="btn-ghost" data-prep-close>Close</button><button type="button" class="btn-app" id="prepTplsNew">＋ New template</button></div>
+  </div>
+</div>
+<div class="form-modal prep-modal" id="prepTplEdModal" role="dialog" aria-modal="true" aria-labelledby="prepTplEdTitle">
+  <div class="form-modal-head"><h2 id="prepTplEdTitle">Edit template</h2><button type="button" data-prep-close aria-label="Close">✕</button></div>
+  <div class="form-modal-body prep-tm">
+    <label class="prep-tm-k" for="prepTplEdName">Template name</label>
+    <input type="text" id="prepTplEdName" class="st-input prep-in" maxlength="60" placeholder="e.g. Full clean-out" autocomplete="off">
+    <label class="prep-tm-k">Sections and items</label>
+    <p class="prep-tm-hint">Click a name to edit it, drag ⋮⋮ to reorder, hover an item for the bin. Checklists already started don't change.</p>
+    <div class="prep-col prep prep-tplcard" id="prepTplEdBoard"></div>
+    <div class="prep-tm-btns"><button type="button" class="btn-ghost" id="prepTplEdOrig" title="Start again from the farm's original list">Use the original list</button><span style="flex:1"></span><button type="button" class="btn-ghost" data-prep-close>Cancel</button><button type="button" class="btn-app" id="prepTplEdSave">Save template</button></div>
+  </div>
+</div>
+<div class="form-modal prep-modal" id="prepTplModal" role="dialog" aria-modal="true" aria-labelledby="prepTplTitle">
+  <div class="form-modal-head"><h2 id="prepTplTitle">Save as a template</h2><button type="button" data-prep-close aria-label="Close">✕</button></div>
+  <div class="form-modal-body prep-tm">
+    <p class="prep-tm-hint" id="prepTplSub"></p>
+    <label class="prep-tm-k" for="prepTplName">Template name</label>
+    <input type="text" id="prepTplName" class="st-input prep-in" maxlength="60" autocomplete="off">
+    <div class="prep-tpl-prev" id="prepTplPrev"></div>
+    <label class="prep-chk"><input type="checkbox" id="prepTplDefault" checked> Make it the default for new checklists</label>
+    <div class="prep-tm-btns"><button type="button" class="btn-ghost" data-prep-close>Cancel</button><button type="button" class="btn-app" id="prepTplSave">Save template</button></div>
+  </div>
+</div>
+<div class="form-modal prep-modal" id="prepPickModal" role="dialog" aria-modal="true" aria-labelledby="prepPickTitle">
+  <div class="form-modal-head"><h2 id="prepPickTitle">Start a checklist</h2><button type="button" data-prep-close aria-label="Close">✕</button></div>
+  <div class="form-modal-body prep-tm">
+    <p class="prep-tm-hint" id="prepPickSub">Which template should it start from?</p>
+    <div class="prep-pick" id="prepPickList"></div>
+    <div class="prep-tm-btns"><button type="button" class="btn-ghost" data-prep-close>Cancel</button><button type="button" class="btn-app" id="prepPickStart">Start checklist</button></div>
+  </div>
+</div>
+<div class="form-modal prep-modal" id="prepCopyModal" role="dialog" aria-modal="true" aria-labelledby="prepCopyTitle">
+  <div class="form-modal-head"><h2 id="prepCopyTitle">Copy the checklist</h2><button type="button" data-prep-close aria-label="Close">✕</button></div>
+  <div class="form-modal-body prep-tm">
+    <p class="prep-tm-hint" id="prepCopySub"></p>
+    <label class="prep-tm-k">Copy to</label>
+    <div class="prep-copy-sheds" id="prepCopySheds"></div>
+    <div id="prepCopyModeWrap" hidden>
+      <label class="prep-tm-k">Sheds that already have a checklist</label>
+      <div class="prep-copy-modes" id="prepCopyModes">
+        <button type="button" class="on" data-copy-mode="merge"><b>Add what's missing</b><span>New sections and items are added. Everything already there, and its ticks, stays.</span></button>
+        <button type="button" data-copy-mode="replace"><b>Replace the list</b><span>Their list becomes this one. Items with the same name keep their tick and task.</span></button>
+      </div>
+    </div>
+    <div class="prep-tm-btns"><button type="button" class="btn-ghost" data-prep-close>Cancel</button><button type="button" class="btn-app" id="prepCopySave" disabled>Copy</button></div>
+  </div>
+</div>
+
+<div class="sheet-overlay hidden" id="quickAddSheet">
+  <div class="sheet-panel">
+    <div class="sheet-handle"></div>
+    <div class="sheet-title">Add</div>
+    <button class="sheet-option" id="quickAddTaskBtn"><span class="s-ic" style="background:var(--primary);">✓</span>New task</button>
+    <button class="sheet-option" id="quickAddBatchBtn"><span class="s-ic" style="background:var(--secondary);">🐣</span>New batch</button>
+    <button class="sheet-option" id="quickAddEventBtn"><span class="s-ic" style="background:var(--danger);">📝</span>New audit</button>
+  </div>
+</div>
+
+<div class="sheet-overlay hidden" id="cwMoreSheet">
+  <!-- Menu: every part of the app, on phones -->
+  <div class="sheet-panel menu-panel pm-panel" role="dialog" aria-label="Menu">
+    <div class="sheet-handle"></div>
+    <span class="menu-sync" id="menuSyncLine" hidden></span>
+    <div class="pm-group">
+      <button type="button" class="pm-row" id="moreReportsBtn" title="Problems the crew reported"><span class="pm-ic"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"/><path d="M12.5 7v4"/><path d="M12.5 14h.01"/></svg></span><span class="pm-text"><span class="pm-label">Reports <span class="mr-count" id="moreReportsCount"></span></span><span class="pm-sub" id="moreReportsSub">Problems sent in by workers</span></span></button>
+      <button type="button" class="pm-row" id="moreManageBtn" title="Manage farm"><span class="pm-ic"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/></svg></span><span class="pm-text"><span class="pm-label">Manage farm</span><span class="pm-sub">Batches, audits, frequent tasks, backlog</span></span></button>
+      <button type="button" class="pm-row" id="moreGuideBtn" title="Farm guide"><span class="pm-ic"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h6a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4z"/><path d="M20 4h-6a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h7z"/></svg></span><span class="pm-text"><span class="pm-label">Farm guide</span><span class="pm-sub" id="moreGuideSub">Targets for the batch age, quick checks</span></span></button>
+      <button type="button" class="pm-row" id="moreMlogBtn" title="Routines"><span class="pm-ic"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg></span><span class="pm-text"><span class="pm-label">Routines</span><span class="pm-sub">Jobs done every day or every week</span></span></button>
+      <button type="button" class="pm-row" id="morePrepBtn" title="Prep"><span class="pm-ic"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 3 11.5 10.5"/><path d="M9.5 9.5 14.5 14.5"/><path d="M9.5 9.5 5 14c-1.2 1.2-1.6 3.3-1 5l.4 1 1-.4c1.7-.6 3.8-.2 5-1.4l4.1-3.7"/><path d="M7.5 16.5 6 18"/></svg></span><span class="pm-text"><span class="pm-label">Prep</span><span class="pm-sub">Shed preparation checklists</span></span></button>
+      <button type="button" class="pm-row" id="moreSearchBtn" title="Search"><span class="pm-ic"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span><span class="pm-text"><span class="pm-label">Search</span><span class="pm-sub">Find any task</span></span></button>
+      <button type="button" class="pm-row" id="moreYearBtn" title="Year view"><span class="pm-ic"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg></span><span class="pm-text"><span class="pm-label">Year view</span><span class="pm-sub">The whole year on one page</span></span></button>
+      <button type="button" class="pm-row" id="moreHistoryBtn" title="History"><span class="pm-ic"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></span><span class="pm-text"><span class="pm-label">History</span><span class="pm-sub">Changes, undo and restore</span></span></button>
+      <button type="button" class="pm-row" id="moreViewerBtn" title="Crew app"><span class="pm-ic"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="pm-text"><span class="pm-label">Crew app</span><span class="pm-sub">See what the crew sees</span></span></button>
+    </div>
+    <div class="pm-group">
+      <button type="button" class="pm-row" id="moreSettingsBtn" title="Settings"><span class="pm-ic"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></span><span class="pm-text"><span class="pm-label">Settings</span><span class="pm-sub">Farm, staff, sharing and display</span></span></button>
+      <button type="button" class="pm-row danger" id="moreBulkDeleteBtn" title="Bulk delete"><span class="pm-ic"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></span><span class="pm-text"><span class="pm-label">Bulk delete</span><span class="pm-sub">Remove many tasks at once</span></span></button>
+    </div>
+    <div class="pm-foot">
+      <div class="pm-theme" role="group" aria-label="Theme"><button type="button" class="pm-theme-opt" data-pm-theme="light" title="Light mode"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span>Light</span></button><button type="button" class="pm-theme-opt" data-pm-theme="dark" title="Dark mode"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span>Dark</span></button></div>
+      <button type="button" class="pm-settings" id="pmSettingsBtn" title="Settings"><svg class="mi-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg><span>Settings</span></button>
+    </div>
+    <button hidden id="moreThemeToggleBtn"><span id="moreThemeToggleLabel"></span></button>
+    <button hidden id="moreKanbanBtn"></button>
+  </div>
+</div>
+
+<div class="scrim" id="scrim"></div>
+
+<div class="history-drawer" id="historyDrawer">
+  <div class="history-head">
+    <h2>History</h2>
+    <div style="display:flex; gap:2px;">
+      <button id="clearHistoryBtn" title="Clear history">🗑️</button>
+      <button id="closeHistory" aria-label="Close">✕</button>
+    </div>
+  </div>
+  <div class="history-list" id="cwHistoryList"></div>
+</div>
+
+<div class="reports-modal mt-page" id="reportsDrawer" role="dialog" aria-modal="true" aria-labelledby="rpTitle">
+  <div class="rp-head">
+    <div class="rp-head-text">
+      <h2 id="rpTitle">Maintenance</h2>
+      <div class="rp-sub" id="rpSubLine">Problems reported on the farm, and how they were fixed</div>
+    </div>
+    <label class="rp-search" title="Search by shed, problem, note or name">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input type="search" id="reportsSearchInput" placeholder="Search shed, problem, note, name" aria-label="Search reports">
+    </label>
+    <button type="button" class="rp-head-btn rp-ic" id="rpSearchToggle" aria-label="Search" title="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
+    <button type="button" class="rp-head-btn mts-btn" id="rpSumBtn" title="See the numbers for a period and download them as a PDF"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Summary</span></button>
+    <button type="button" class="rp-head-btn primary" id="rpNewBtn" title="Report a problem yourself — a photo is optional">＋ New report</button>
+    <div class="rp-more"><button type="button" class="rp-head-btn rp-ic" id="rpMoreBtn" aria-haspopup="menu" aria-expanded="false" aria-label="More" title="More">⋯</button>
+      <div class="rp-more-menu" id="rpMoreMenu" role="menu" hidden><button type="button" role="menuitem" id="rpTypesBtn" title="Choose what workers can pick under “What's the problem?”">Problem types</button><button type="button" role="menuitem" class="rp-alert-btn" id="rpAlertBtn" hidden>Turn on alerts</button></div></div>
+    <button type="button" class="rp-close" id="closeReports" aria-label="Close" title="Close">✕</button>
+  </div>
+  <div class="rp-filters" id="rpFilters"><div class="rp-chips" id="rpChips" role="group" aria-label="Show"></div><select id="rpPlaceSel" class="rp-place" aria-label="Place" title="Show one place"><option value="">All places</option></select><span class="rp-fsp"></span><div class="rp-view-seg" id="rpViewSeg" role="group" aria-label="View"><button type="button" data-rpv="board" class="active">Board</button><button type="button" data-rpv="list">List</button></div></div>
+  <div class="rp-stages" id="rpStages" role="tablist" aria-label="Stage"></div>
+  <div class="rp-kpis" id="rpSummary" hidden></div>
+  <div class="rp-body">
+    <section class="mt-board" id="mtBoard" aria-label="Maintenance board"></section>
+    <section class="rp-list-pane" aria-label="Report list">
+      <div class="reports-toolbar">
+        <div class="reports-filter-row" id="reportsFilterRow">
+          <button type="button" data-status="active" class="active">Active</button>
+          <button type="button" data-status="Open">Open</button>
+          <button type="button" data-status="In Progress">In progress</button>
+          <button type="button" data-status="Resolved">Fixed</button>
+          <button type="button" data-status="all">All</button>
+        </div>
+        <div class="rp-tool-right">
+          <select id="reportsShedFilter" aria-label="Place" title="Show one place"><option value="">All places</option></select>
+          <select id="reportsSortSelect" aria-label="Sort" title="Sort">
+            <option value="newest">Newest</option>
+            <option value="oldest">Oldest</option>
+          </select>
+        </div>
+      </div>
+      <div class="rp-thead" aria-hidden="true"><span>Problem</span><span>Place</span><span>Reported</span><span>Status</span><span>Task</span></div>
+      <div class="reports-list" id="reportsList"></div>
+    </section>
+    <div class="rpd-backdrop" id="rpdBackdrop" aria-hidden="true"></div>
+    <section class="rp-detail-pane" id="rpDetail" aria-label="Report details"></section>
+  </div>
+  <button type="button" class="rp-fab" id="rpFab" aria-label="New report">＋ Report</button>
+</div>
+
+<div class="form-modal pt-modal" id="ptypesModal" role="dialog" aria-modal="true" aria-labelledby="ptypesTitle">
+  <div class="form-modal-head"><h2 id="ptypesTitle">Problem types</h2><button type="button" class="pt-x" id="closePtypes" aria-label="Close" title="Close">✕</button></div>
+  <div class="form-modal-body pt-body">
+    <p class="pt-help">What workers can pick under “What's the problem?” in the Crew app. “Other” (type your own) is always there.</p>
+    <div class="pt-list" id="ptypesList"></div>
+    <div class="pt-add"><input type="text" id="ptypesNewInput" maxlength="40" placeholder="New problem type" aria-label="New problem type"><button type="button" class="pt-add-btn" id="ptypesAddBtn">Add</button></div>
+    <button type="button" class="pt-reset" id="ptypesResetBtn" title="Put back the original list">Restore the original list</button>
+  </div>
+</div>
+
+<div class="history-drawer settings-drawer" id="cwSettingsDrawer" aria-label="Settings">
+  <div class="st-head">
+    <div class="st-head-text">
+      <h2>Settings</h2>
+      <div class="st-sub" id="settingsSubtitle">Cluckwise</div>
+    </div>
+    <label class="cs2-search cs2-search-d"><span aria-hidden="true">⌕</span><input type="search" class="cs-search-in" id="csSearch" placeholder="Search settings" aria-label="Search settings"><kbd>/</kbd></label>
+    <button id="closeSettings" class="st-close" aria-label="Close">✕</button>
+  </div>
+  <nav class="st-tabs cs2-nav" id="settingsTabs" aria-label="Settings menu">
+    <label class="cs2-search cs2-search-m"><span aria-hidden="true">⌕</span><input type="search" class="cs-search-in" placeholder="Search settings" aria-label="Search settings"></label>
+    <div class="cs2-who"><span class="cs2-av" id="csAv">?</span><div><b id="csWhoName">Manager</b><span id="csWhoFarm">Not connected</span></div></div>
+    <div class="cs2-grp" data-g="Farm"><span class="cs2-k">Farm</span><button type="button" data-page="farm">Farm &amp; staff</button><button type="button" data-page="share">Sharing &amp; passwords</button></div>
+    <div class="cs2-grp" data-g="Planner"><span class="cs2-k">Planner</span><button type="button" data-page="calendar">Calendar</button><button type="button" data-page="weather">Weather</button></div>
+    <div class="cs2-grp" data-g="Crew"><span class="cs2-k">Crew</span><button type="button" data-page="workers">Crew app<span class="cs2-bd" id="csWorkersBd" hidden></span></button></div>
+    <div class="cs2-grp" data-g="App"><span class="cs2-k">App</span><button type="button" data-page="alerts">Alerts</button><button type="button" data-page="backup">Backup &amp; reports</button><button type="button" data-page="appearance">Display</button></div>
+  </nav>
+  <div class="settings-body st-body" id="settingsBody">
+    <button type="button" class="cs2-back" id="csBack">‹ Settings</button>
+    <div class="cs2-head"><span class="cs2-crumb" id="csCrumb"></span><h3 class="cs2-title" id="csTitle"></h3><p class="cs2-sub" id="csSub"></p></div>
+
+
+
+    <section class="st-section" id="stAppearance">
+      <span class="cs2-seck">Look</span>
+      <div class="st-card"><div class="st-row"><div class="st-row-text"><span class="st-label">Theme</span><span class="st-hint">Light or dark, on this device</span></div><select id="setTheme" data-seg><option value="light">Light</option><option value="dark">Dark</option></select></div><div class="st-row"><div class="st-row-text"><span class="st-label">Text size</span><span class="st-hint">Bigger or smaller task text, on this device</span></div><select id="setFontSize" data-seg><option value="small">S</option><option value="medium">M</option><option value="large">L</option></select></div></div>
+      <span class="cs2-seck">Planner</span>
+      <div class="st-card"><div class="st-row"><div class="st-row-text"><span class="st-label">Batch labels</span><span class="st-hint">On calendar days</span></div><select id="setBatchStyle" data-seg><option value="pill">Pill</option><option value="watermark">Watermark</option></select></div><label class="st-row st-row-switch" for="setShowIcons"><div class="st-row-text"><span class="st-label">Task icons</span><span class="st-hint">Icon next to each task</span></div><span class="st-switch"><input type="checkbox" id="setShowIcons"><span class="st-slider"></span></span></label><div class="st-row"><div class="st-row-text"><span class="st-label">Reset display settings</span><span class="st-hint">Theme, text size, labels and icons back to normal. Your tasks are kept.</span></div><button type="button" class="st-btn" id="csResetDisplay">Reset</button></div></div>
+    </section>
+
+    <section class="st-section" id="stCalendar">
+      <span class="cs2-seck">Opening view</span>
+      <div class="st-card"><div class="st-row"><div class="st-row-text"><span class="st-label">Opening view</span><span class="st-hint">What Tasks shows first on this device</span></div><select id="setDefaultView" class="st-select">
+            <option value="auto">Auto — Month on desktop, Agenda on phone</option>
+            <option value="auto-board">Auto — Board on desktop, Agenda on phone</option>
+            <option value="month">Month</option>
+            <option value="day">Day</option>
+            <option value="list">Agenda / List</option>
+            <option value="kanban">Board</option>
+          </select></div></div>
+    </section>
+
+
+    <section class="st-section" id="stWeather">
+      <span class="cs2-seck">Location</span>
+      <div class="st-card"><div class="st-row st-row-wx"><div class="st-row-text"><span class="st-label">Farm location</span><div class="st-status" id="weatherLocStatus">No farm location set yet.</div></div><div class="st-input-row">
+            <input type="text" id="weatherSearchInput" class="st-input" placeholder="Nearest town, e.g. Gingin" autocomplete="off">
+            <button class="st-btn st-btn-icon" id="weatherSearchBtn" type="button" title="Search">Search</button>
+          </div></div><div class="restore-list" id="weatherSearchResults"></div><div class="st-row"><div class="st-row-text"><span class="st-label">Use this device's location</span><span class="st-hint">Only when you're on the farm</span></div><button class="st-btn st-btn-ghost" id="weatherUseMyLocationBtn" type="button">Use location</button></div></div>
+      <span class="cs2-seck">Show</span>
+      <div class="st-card"><div class="st-row"><div class="st-row-text"><span class="st-label">Units</span><span class="st-hint">Wind follows: km/h or mph</span></div><select id="setWeatherUnit" data-seg><option value="celsius">°C</option><option value="fahrenheit">°F</option></select></div><label class="st-row st-row-switch" for="setShowWeather"><div class="st-row-text"><span class="st-label">Show weather</span><span class="st-hint">On the calendar, board and list</span></div><span class="st-switch"><input type="checkbox" id="setShowWeather"><span class="st-slider"></span></span></label><div class="st-row"><div class="st-row-text"><span class="st-label">Status</span><div class="wx-diag" id="weatherDiag"></div></div><button class="st-btn st-btn-ghost st-btn-sm" id="weatherRefreshBtn" type="button">Refresh</button></div></div>
+    </section>
+
+    <section class="st-section" id="stFarmPage">
+      <span class="cs2-seck">This farm</span>
+      <div class="st-card">
+        <div class="st-row st-row-stack"><label class="st-label" for="cfFarmName">Farm name</label><input type="text" id="cfFarmName" class="st-input" maxlength="60" autocomplete="off"><span class="st-hint" id="cfFarmNameHint">Shown at the top of the app.</span></div>
+        <div class="st-row st-row-stack"><label class="st-label" for="cfManager">Manager's name</label><input type="text" id="cfManager" class="st-input" maxlength="60" placeholder="Your name" autocomplete="name"><span class="st-hint">Jobs given only to the manager stay off the crew's phones.</span></div>
+        <div class="st-row cf-save-row" id="cfSaveRow" hidden><span class="st-hint">You have changes that aren't saved.</span><button type="button" class="st-btn" id="cfDiscard">Discard</button><button type="button" class="st-btn st-btn-primary" id="cfSave">Save</button></div>
+      </div>
+      <span class="cs2-seck">Staff</span>
+      <div class="st-card">
+        <div class="st-row st-row-stack"><span class="st-hint">The people you give jobs to. Crew who join with the Crew app are added by themselves.</span>
+          <div class="cf-staff" id="cfStaffList"></div>
+          <div class="st-input-row"><input type="text" id="cfStaffInput" class="st-input" maxlength="60" placeholder="Add a name" aria-label="Staff name to add"><button type="button" class="st-btn st-btn-primary" id="cfStaffAdd">Add</button></div></div>
+      </div>
+      <span class="cs2-seck">Sheds and batches</span>
+      <div class="st-card">
+        <div class="st-row st-row-stack"><div class="st-row-text"><span class="st-label">Sheds</span><span class="st-hint">Your farm's sheds, by number. Type 1-8 to add sheds 1 to 8.</span></div>
+          <div class="cf-staff" id="cfShedList"></div>
+          <div class="st-input-row"><input type="text" id="cfShedInput" class="st-input" maxlength="20" placeholder="e.g. 1-8, or 9" aria-label="Shed to add"><button type="button" class="st-btn st-btn-primary" id="cfShedAdd">Add</button></div></div>
+        <div class="st-row"><div class="st-row-text"><span class="st-label">Batches</span><span class="st-hint">Each batch lists its sheds, the day the chicks go in and the clean-out day. Bird age, weigh-ins and shed preparation follow these dates.</span></div><button type="button" class="st-btn st-btn-primary" id="cfAddBatch">Add a batch</button></div>
+        <div class="cf-batches" id="cfBatchList"></div>
+      </div>
+      <span class="cs2-seck">Farms on this device</span>
+      <div class="st-card">
+        <div class="cf-farms" id="cfFarmList"></div>
+        <div class="st-row"><div class="st-row-text"><span class="st-label">Another farm</span><span class="st-hint">Set up a new farm, or join one that is already shared</span></div><button type="button" class="st-btn" id="cfAddFarm">Add a farm</button></div>
+        <div class="st-row"><div class="st-row-text"><span class="st-label">Remove this farm from this device</span><span class="st-hint" id="cfRemoveHint"></span></div><button type="button" class="st-btn st-btn-danger" id="cfRemoveFarm">Remove</button></div>
+      </div>
+    </section>
+
+    <section class="st-section" id="stShare">
+      <div id="shBody"></div>
+    </section>
+
+    <section class="st-section" id="stAlerts">
+      <span class="cs2-seck">On the bell</span>
+      <div class="st-card"><label class="st-row st-row-switch" for="csNotifOverdue"><div class="st-row-text"><span class="st-label">Past-due tasks</span><span class="st-hint">Tasks still open after their day, counted on the bell</span></div><span class="st-switch"><input type="checkbox" id="csNotifOverdue" checked><span class="st-slider"></span></span></label><label class="st-row st-row-switch" for="csNotifReports"><div class="st-row-text"><span class="st-label">New problem reports</span><span class="st-hint">A pop-up when a worker reports a problem in the Crew app</span></div><span class="st-switch"><input type="checkbox" id="csNotifReports" checked><span class="st-slider"></span></span></label><div class="st-row"><div class="st-row-text"><span class="st-label">Open the alerts list</span><span class="st-hint">Everything overdue, reported and fixed</span></div><button type="button" class="st-btn" id="csOpenNotif2">Open</button></div></div>
+    </section>
+    <section class="st-section" id="stBackup">
+      <span class="cs2-seck">Backup</span>
+      <div class="st-card"><div class="st-row"><div class="st-row-text"><span class="st-label">Download backup</span><span class="st-hint">All tasks, batches, reports and settings of this farm, as one file</span></div><button type="button" class="st-btn st-btn-primary" id="csBackupDl">Download</button></div><div class="st-row"><div class="st-row-text"><span class="st-label">Restore from file</span><span class="st-hint">A Cluckwise backup file. It replaces what this farm has now.</span></div><button type="button" class="st-btn" id="csBackupRestore">Restore</button></div><div class="st-row"><div class="st-row-text"><span class="st-label">Daily restore points</span><span class="st-hint">Taken automatically · kept for 7 days</span></div><span class="st-badge on">On</span><button type="button" class="st-btn" data-cwact="openRestoreBtn">Restore from a date</button></div></div>
+      <span class="cs2-seck">Reports</span>
+      <div class="st-card"><div class="st-row"><div class="st-row-text"><span class="st-label">Report</span><span class="st-hint">A PDF report, a checklist to print, or a spreadsheet (CSV)</span></div><button type="button" class="st-btn" data-cwact="settingsExportBtn">Export</button></div></div>
+      <input type="file" id="csBackupFile" accept="application/json,.json" hidden>
+    </section>
+    <section class="st-section" id="stWorkers">
+      <span class="cs2-seck">Access</span>
+      <div class="st-card">
+        <div class="st-row st-row-stack fk-panel" id="fkPanel"><div class="st-row-text"><span class="st-label">Crew password</span><span class="st-hint" id="cfCrewHint">Share this farm first (Settings › Sharing &amp; passwords). Then the crew sign in to the Crew app with the farm name and the crew password.</span></div></div>
+        <div class="st-row"><div class="st-row-text"><span class="st-label">Invite your crew</span><span class="st-hint">The Crew app link and the farm name, ready to paste in a message</span></div><button type="button" class="st-btn st-btn-primary" id="csInvite">Copy invite</button></div>
+      </div>
+      <div class="cs2-seck cs2-seck-row"><div class="access-head"><span>Crew who joined</span><span class="sb-count" id="accessCount"></span><button class="st-btn st-btn-ghost st-btn-sm" id="accessRefreshBtn" type="button" aria-label="Refresh the crew list">↻ Refresh</button></div></div>
+      <div class="st-card"><div class="access-list" id="accessMembers"><p class="st-hint">Nobody has joined yet.</p></div></div>
+      <div hidden><div class="st-row st-row-stack">
+          <div class="st-row-text"><span class="st-label">Manager</span><span class="mgr-name" id="managerNameShow">Not set</span><span class="st-hint">Set in <b>Settings › Farm &amp; staff</b>. Tasks given only to the manager stay here — the crew don't see them in the Crew app.</span></div>
+        </div>
+        </div>
+    </section>
+
+
+  </div>
+  <div id="csLegacy" hidden>
+    <div class="st-section" id="stNotif">
+      <div class="st-card"><div class="st-row"><div class="st-row-text"><span class="st-label">Past-due tasks and reports</span><span class="st-hint">The list of overdue tasks, new problem reports and fixes</span></div><button type="button" class="st-btn" id="csOpenNotif">Open notifications</button></div></div>
+    </div>
+    <div class="st-section" id="stData">
+      <div class="st-section-head"><div><h3>Data &amp; backup</h3><p>Export, back up or roll back your farm data.</p></div></div>
+      <div class="st-card">
+        <button class="st-action st-action-primary" id="settingsExportBtn" type="button">
+          <span class="st-action-text"><span class="st-action-title">Export</span><span class="st-action-sub">PDF report, printable checklist or CSV — all data, a batch or a date range</span></span>
+          <span class="st-action-chev">›</span>
+        </button>
+        <button class="st-action" id="exportDataBtn" type="button">
+          <span class="st-action-text"><span class="st-action-title">Download backup</span><span class="st-action-sub">Full copy of the farm data (.json)</span></span>
+          <span class="st-action-chev">›</span>
+        </button>
+        <label class="st-action" for="importDataInput">
+          <span class="st-action-text"><span class="st-action-title">Restore from backup file</span><span class="st-action-sub">Replaces current data with a .json backup</span></span>
+          <span class="st-action-chev">›</span>
+        </label>
+        <input type="file" id="importDataInput" accept="application/json" style="display:none;">
+        <button class="st-action" id="openRestoreBtn" type="button">
+          <span class="st-action-text"><span class="st-action-title">Restore from a date</span><span class="st-action-sub">Daily restore points, kept for 7 days</span></span>
+          <span class="st-action-chev">›</span>
+        </button>
+      </div>
+    </div>
+    <div class="st-section st-section-last" id="stAbout">
+      <button class="st-btn st-btn-danger" id="resetSettingsBtn" type="button">Reset settings to defaults</button>
+      <p class="st-note st-center">Resets display settings only — your farm data and weather location are kept.</p>
+      <div class="app-version" id="appVersion"></div>
+      <p class="st-note st-center">Cluckwise · made by Von Mangaron</p>
+    </div>
+  </div>
+</div>
+
+<div class="form-modal" id="overdueModal">
+  <div class="form-modal-head"><h2>🔔 Notifications</h2><button id="closeOverdueModal" aria-label="Close">✕</button></div>
+  <div class="form-modal-body">
+    <div class="notif-issues" id="notifIssues"></div>
+    <p id="overdueIntroLine" style="font-size:12.5px;color:var(--muted);margin:0 0 4px;">You have <strong id="overdueCount">0</strong> task(s) from past days still marked open.</p>
+    <button class="btn-app" id="moveOverdueToTodayBtn" style="background:linear-gradient(135deg, var(--secondary), #5E2E22); margin:6px 0 4px;">Move all to today</button>
+    <div id="overdueList" style="display:flex;flex-direction:column;gap:10px;margin-top:8px;"></div>
+    <button class="btn-app" id="closeOverdueBtn" style="margin-top:12px;">Got it</button>
+  </div>
+</div>
+
+<div class="form-modal" id="dayModal">
+  <div class="form-modal-head"><h2 id="dayModalTitle"></h2><button id="closeDayModal" aria-label="Close">✕</button></div>
+  <div class="form-modal-body">
+    <div id="dayModalWeather"></div>
+    <div id="dayModalInlineAddWrap"></div>
+    <div class="day-tasks" id="dayModalTaskList" data-date="" style="margin-top:10px; margin-bottom:18px;"></div>
+    <button class="btn-ai-wide" id="copyDayTasksBtn" style="margin-top:6px;">📄 Copy all tasks to another day</button>
+    <button class="btn-danger-outline" id="deleteAllDayTasksBtn" style="margin-top:6px;">Delete all tasks for this day</button>
+
+    <label style="margin-top:14px;">Backlog — tap or drag to add to this day</label>
+    <div class="day-tasks" id="dayModalBacklogList" data-date="backlog"></div>
+  </div>
+</div>
+
+<div class="form-modal detail-modal" id="taskDetailModal">
+  <div class="detail-head">
+    <span class="dicon" id="detailIcon"></span>
+    <div class="dnamewrap"><div class="dname" id="detailName"></div><div class="dwhen" id="detailWhen"></div></div>
+    <button class="dclose" id="closeTaskDetailModal" aria-label="Close" title="Close">✕</button>
+  </div>
+  <div class="dchips" id="detailChips"></div>
+  <div class="detail-body">
+    <div class="detail-notes-callout" id="detailNotesRow" style="display:none;">
+      <span class="dnc-icon">📝</span>
+      <div class="dnc-body"><span class="dnc-label">Notes</span><span class="dnc-text" id="detailNotes"></span></div>
+    </div>
+    <div class="detail-report-callout" id="detailReportRow" style="display:none;">
+      <span class="drc-icon">🚩</span>
+      <div class="drc-body"><span class="drc-label">From report</span><span class="drc-text" id="detailReportCode"></span></div>
+      <span class="drc-arrow">›</span>
+    </div>
+    <div class="drow">
+      <span class="dlabel">Status</span>
+      <span class="status-pill-lg" id="detailStatusPill"></span>
+    </div>
+    <div class="drow">
+      <span class="dlabel">Date</span>
+      <span class="dvalue" id="detailDate"></span>
+    </div>
+    <div class="drow">
+      <span class="dlabel">Batch</span>
+      <span class="dvalue" id="detailBatch"></span>
+    </div>
+    <div class="drow" id="detailDoneByRow" style="display:none;">
+      <span class="dlabel">Done by</span>
+      <span class="dvalue" id="detailDoneBy"></span>
+    </div>
+    <div class="drow" id="detailAssigneeRow" style="display:none;">
+      <span class="dlabel">Assignees</span>
+      <div class="assignee-list" id="detailAssigneeList"></div>
+    </div>
+    <div class="detail-subs" id="detailSubs" hidden></div>
+    <div class="series-note" id="detailSeriesNote" style="display:none;"></div>
+  </div>
+  <div class="detail-actions">
+    <button class="dbtn done" id="detailDoneBtn"></button>
+  </div>
+</div>
+
+<div class="form-modal" id="editTaskModal">
+  <div class="form-modal-head"><h2 id="editTaskModalTitle">Edit task</h2><button id="closeEditTaskModal" aria-label="Close">✕</button></div>
+  <div class="form-modal-body">
+    <div class="name-label-row">
+      <label for="editTaskNameInput">Task name</label>
+      <span class="name-checks"><label class="priority-inline-check" for="editTaskMaintInput" title="Workers see it on the Maintenance for today page in the Crew app, not in their main list"><input type="checkbox" id="editTaskMaintInput"> Maintenance</label><label class="priority-inline-check" for="editTaskPriorityInput"><input type="checkbox" id="editTaskPriorityInput"> 🔥 High priority</label></span>
+    </div>
+    <input type="text" id="editTaskNameInput" maxlength="50">
+    <div class="char-count" id="editTaskNameCharCount">0 / 50</div>
+
+    <label for="editTaskNotesInput">Notes (optional)</label>
+    <textarea id="editTaskNotesInput" maxlength="300" rows="2" placeholder="e.g. Gate was jammed, used side entrance" style="width:100%;border:1px solid var(--line);background:var(--surface-soft);border-radius:10px;padding:10px 12px;font-size:16px;font-family:inherit;color:var(--ink);resize:vertical;"></textarea>
+
+    <label for="editTaskSubInput">Subtasks (optional)</label>
+    <div class="st-edit" id="editTaskSubs"></div>
+    <div class="st-addrow"><span aria-hidden="true">＋</span><input type="text" id="editTaskSubInput" maxlength="80" placeholder="Add a step (Enter adds the next)" autocomplete="off"></div>
+
+    <label for="editTaskAssigneeInput">Assignees (optional)</label>
+    <div class="ai-icon-row">
+      <input type="text" id="editTaskAssigneeInput" placeholder="Type a name, press Enter" maxlength="40" list="assigneeList">
+      <button class="btn-ghost-ai" id="editTaskAssigneeAddBtn" title="Add assignee" type="button">+</button>
+    </div>
+    <datalist id="assigneeList"></datalist>
+    <div class="assignee-chips" id="editTaskAssigneeChips"></div>
+    <div class="assignee-picks" id="editTaskAssigneePicks" aria-label="Tap a name to assign"></div>
+
+    <label for="editTaskDateInput">Date (leave blank for Backlog)</label>
+    <input type="date" id="editTaskDateInput">
+
+    <label for="editTaskRepeatSelect">Repeat</label>
+    <select id="editTaskRepeatSelect">
+      <option value="none">Does not repeat</option>
+      <option value="daily">Every day</option>
+      <option value="weekdays">Every weekday (Mon–Fri)</option>
+      <option value="every2days">Every 2 days</option>
+      <option value="weekly">Every week</option>
+      <option value="biweekly">Every 2 weeks</option>
+      <option value="monthly">Every month</option>
+    </select>
+    <div id="editTaskUntilRow" style="display:none;">
+      <label>Starts</label>
+      <div class="prep-chips rep-chips" id="repStartChips"><button type="button" data-rep-start="date" class="on" title="Start on the date picked above">On the date above</button><button type="button" data-rep-start="age" title="Start when the birds reach this age, counted from the first shed placed">At bird age</button></div>
+      <div class="rep-age" id="repAgeRow" hidden><label for="repAgeInput">Day</label><input type="number" id="repAgeInput" min="0" max="80" value="21" title="Bird age in days (placement day is day 0)"></div>
+      <label>Ends</label>
+      <div class="prep-chips rep-chips" id="repEndChips"><button type="button" data-rep-end="date" class="on" title="Stop on the date you pick">On a date</button><button type="button" data-rep-end="batch" title="Keep going until the batch ends: its last shed cleaned out">When the batch ends</button></div>
+      <div id="repUntilWrap"><label for="editTaskUntilInput">Repeat until</label>
+      <input type="date" id="editTaskUntilInput"></div>
+      <p class="rep-sum" id="repSummary"></p>
+    </div>
+    <p style="font-size:11px;color:var(--muted);margin:2px 0 0;">Repeating creates individual occurrences up to the date above — you can still edit or delete any single one later.</p>
+    <div id="editTaskSeriesRow" style="display:none;">
+      <label class="checkbox-row" style="margin-top:10px;"><input type="checkbox" id="editTaskApplySeriesInput"> 🔁 Also apply name, notes, priority, maintenance and assignees to all future occurrences in this series</label>
+    </div>
+    <div id="editTaskCreateOnlyRow" style="display:none;">
+      <label class="checkbox-row" style="margin-top:10px;"><input type="checkbox" id="editTaskFrequentBox"> Save as a frequent task (reusable template)</label>
+    </div>
+    <button class="btn-app" id="saveEditTaskBtn" style="margin-top:10px;">Save changes</button>
+  </div>
+</div>
+
+<div class="form-modal bm-wide" id="batchModal">
+  <div class="form-modal-head"><span class="bm-dot" id="batchModalDot" aria-hidden="true"></span><div class="bm-head-text"><h2 id="batchModalTitle">Add batch</h2><div class="bm-head-sub" id="batchModalSub"></div></div><button id="closeBatchModal" aria-label="Close">✕</button></div>
+  <div class="form-modal-body bm-body">
+    <div class="bm-left">
+      <div class="bm-sec">Batch details</div>
+      <label for="batchNumberInput">Batch number</label>
+      <input type="text" id="batchNumberInput" placeholder="e.g. 2701">
+      <p id="batchExistingNote" style="display:none;font-size:12px;color:var(--primary-dark);background:var(--primary-soft);padding:8px 10px;border-radius:10px;margin:2px 0 0;"></p>
+      <p id="batchLegacyNote" class="bm-note" hidden>These sheds didn't have cleanout dates yet, so they've been filled in from the batch end date. Check them and save.</p>
+      <div class="bm-row2">
+        <div><label for="batchStartInput">Start date</label><input type="date" id="batchStartInput"></div>
+        <div><label for="batchEndInput">End date</label><input type="date" id="batchEndInput"></div>
+      </div>
+      <span class="bm-sub" id="batchEndHint">optional — defaults to 70 days</span>
+      <input type="color" id="batchColorInput" hidden>
+      <label class="checkbox-row bm-check"><input type="checkbox" id="batchChecklistBox"> Add the frequent-task checklist to the Backlog</label>
+      <div class="bm-color-note"><span class="bm-cn-dot"></span><span>Shown in <b>orange</b> while it runs, <b>grey</b> once it has ended.</span></div>
+      <div class="bm-weigh-reset" id="batchWeighReset" hidden>
+        <button type="button" class="bm-weigh-btn" id="recreateWeighBtn"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Re-create missing weigh-ins</button>
+        <span class="bm-sub">Adds back any missing weekly weigh-in from today until each shed's clean-out. Ticked ones and your own tasks are left alone.</span>
+      </div>
+    </div>
+    <div class="bm-right">
+      <div class="bm-sheds-head">
+        <div><div class="bm-sec">Sheds</div><span class="bm-sub">Placement → clean-out. Weigh-ins every 7 days until each clean-out.</span></div>
+        <div class="bm-stepper"><button type="button" id="shedMinusBtn" aria-label="One shed fewer">−</button><input type="number" id="shedCountInput" min="0" max="30" placeholder="0" aria-label="Number of sheds"><button type="button" id="shedPlusBtn" aria-label="One more shed">+</button></div>
+      </div>
+      <div id="shedInputsContainer" class="bm-sheds"></div>
+      <div id="batchWeighPreview" class="bm-preview" hidden></div>
+    </div>
+  </div>
+  <div class="bm-foot">
+    <p id="batchFormError" class="bm-error" hidden></p>
+    <button type="button" class="bm-cancel" id="batchCancelBtn">Cancel</button>
+    <button class="btn-app" id="addBatchBtn">Add batch</button>
+  </div>
+</div>
+
+<div class="form-modal backlog-modal" id="backlogModal">
+  <div class="form-modal-head"><h2 id="backlogModalTitle">Backlog</h2><button id="closeBacklogModal" aria-label="Close">✕</button></div>
+  <div class="backlog-modal-toolbar">
+    <input type="text" id="backlogSearchInput" placeholder="Search backlog...">
+    <select id="backlogSortSelect">
+      <option value="newest">Newest first</option>
+      <option value="oldest">Oldest first</option>
+      <option value="az">A–Z</option>
+    </select>
+  </div>
+  <div id="backlogModalInlineAddWrap" style="padding:0 18px;"></div>
+  <div class="form-modal-body" id="backlogModalList" style="padding-top:8px;"></div>
+</div>
+
+<div class="form-modal ev-wide" id="eventModal">
+  <div class="form-modal-head"><span class="ev-head-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12l2 2 4-4"/></svg></span><h2 id="eventModalTitle">Add audit</h2><button id="closeEventModal" aria-label="Close">✕</button></div>
+  <div class="form-modal-body">
+    <label for="eventNameInput">Audit name</label>
+    <input type="text" id="eventNameInput" placeholder="e.g. Welfare audit" maxlength="60">
+    <div class="bm-row2">
+      <div><label for="eventDateInput">Date</label><input type="date" id="eventDateInput"></div>
+      <div><label for="eventBatchSelect">Batch (optional)</label><select id="eventBatchSelect"><option value="">— None —</option></select></div>
+    </div>
+    <label class="checkbox-row bm-check" id="eventChecklistRow"><input type="checkbox" id="eventChecklistBox"> Add the frequent-task checklist to the Backlog</label>
+    <input type="color" id="eventColorInput" hidden>
+    <div class="bm-color-note ev"><span class="bm-cn-dot"></span><span>Audits always show in <b>purple</b>, with a prep week before them.</span></div>
+  </div>
+  <div class="bm-foot">
+    <button type="button" class="bm-cancel" id="eventCancelBtn">Cancel</button>
+    <button class="btn-app" id="addEventBtn">Add audit</button>
+  </div>
+</div>
+
+<div class="form-modal" id="auditConflictModal" role="dialog" aria-modal="true" aria-labelledby="auditConflictTitle">
+  <div class="form-modal-head"><h2 id="auditConflictTitle">Audit clash</h2><button id="closeAuditConflictModal" aria-label="Close">✕</button></div>
+  <div class="form-modal-body" id="auditConflictBody"></div>
+</div>
+
+<div class="form-modal" id="bulkDeleteModal">
+  <div class="form-modal-head"><h2>🗑️ Bulk delete tasks</h2><button id="closeBulkDeleteModal" aria-label="Close">✕</button></div>
+  <div class="form-modal-body">
+    <div class="bulk-mode-tabs" id="bulkModeTabs">
+      <button type="button" class="active" data-mode="range">Date range</button>
+      <button type="button" data-mode="name">Task name</button>
+    </div>
+
+    <div id="bulkRangeFields">
+      <label for="bulkDeleteStart">From date</label>
+      <input type="date" id="bulkDeleteStart">
+      <label for="bulkDeleteEnd">To date</label>
+      <input type="date" id="bulkDeleteEnd">
+      <p style="font-size:11.5px;color:var(--muted);margin:6px 0 0;">This deletes every task scheduled on any day within this range, across the whole calendar. This can't be undone.</p>
+    </div>
+
+    <div id="bulkNameFields" style="display:none;">
+      <label for="bulkDeleteName">Task name</label>
+      <input type="text" id="bulkDeleteName" list="bulkDeleteNameList" placeholder="Type or pick a task name" autocomplete="off">
+      <datalist id="bulkDeleteNameList"></datalist>
+      <label class="checkbox-row" style="margin-top:10px;"><input type="checkbox" id="bulkDeleteNameExact"> Match exact name only (otherwise: contains)</label>
+      <label class="checkbox-row"><input type="checkbox" id="bulkDeleteNameIncludeBacklog" checked> Include Backlog (undated) tasks</label>
+      <div class="bulk-preview" id="bulkDeleteNamePreview">Type a name to see how many tasks match.</div>
+    </div>
+
+    <button class="btn-danger-outline" id="confirmBulkDeleteBtn" style="margin-top:12px;">Delete tasks in range</button>
+  </div>
+</div>
+
+<div class="form-modal" id="reportModal">
+  <div class="form-modal-head"><h2>Export</h2><button id="closeReportModal" aria-label="Close">✕</button></div>
+  <div class="form-modal-body">
+    <label for="reportScopeSelect">Scope</label>
+    <select id="reportScopeSelect">
+      <option value="all">All data</option>
+      <option value="batch">Specific batch</option>
+      <option value="range">Date range</option>
+    </select>
+
+    <div id="reportBatchRow" style="display:none;">
+      <label for="reportBatchSelect">Batch</label>
+      <select id="reportBatchSelect"><option value="all">All data</option></select>
+    </div>
+
+    <div id="reportRangeRow" style="display:none;">
+      <label for="reportRangeStart">From</label>
+      <input type="date" id="reportRangeStart">
+      <label for="reportRangeEnd">To</label>
+      <input type="date" id="reportRangeEnd">
+      <div style="display:flex; gap:8px; margin-top:4px;">
+        <button class="btn-ai-wide" id="reportPresetToday" style="flex:1;">Today</button>
+        <button class="btn-ai-wide" id="reportPresetWeek" style="flex:1;">This week</button>
+      </div>
+    </div>
+
+    <label class="checkbox-row" style="margin-top:10px;"><input type="checkbox" id="reportChecklistOnly"> Print as a physical checklist (task names with checkboxes only — no summary)</label>
+
+    <button class="btn-app" id="confirmReportBtn" style="margin-top:10px;">Download PDF</button>
+    <button class="btn-ai-wide" id="exportCsvBtn" style="margin-top:8px;">Download CSV</button>
+  </div>
+</div>
+
+<div class="form-modal" id="seriesDeleteModal">
+  <div class="form-modal-head"><h2>🗑️ Delete repeating task</h2><button id="closeSeriesDeleteModal" aria-label="Close">✕</button></div>
+  <div class="form-modal-body">
+    <p style="font-size:12.5px;color:var(--muted);margin:0 0 10px;">This task is part of a repeating series. What would you like to delete?</p>
+    <button class="btn-app" id="seriesDeleteSingleBtn">Just this task</button>
+    <button class="btn-danger-outline" id="seriesDeleteAllBtn" style="margin-top:10px;">This and all future occurrences</button>
+  </div>
+</div>
+
+<div class="history-drawer" id="mlogHistDrawer">
+  <div class="history-head">
+    <h2 id="mlogHistTitle">Task history</h2>
+    <div style="display:flex; gap:2px;">
+      <button id="mlogHistEditBtn" title="Edit tracked task" aria-label="Edit tracked task">✎</button>
+      <button id="closeMlogHist" aria-label="Close">✕</button>
+    </div>
+  </div>
+  <div class="mlog-hist-body" id="mlogHistBody"></div>
+</div>
+
+<div class="form-modal" id="mlogTaskModal">
+  <div class="form-modal-head"><h2 id="mlogTaskModalTitle">Track a task</h2><button id="closeMlogTaskModal" aria-label="Close">✕</button></div>
+  <div class="form-modal-body">
+    <div class="mlog-suggest hidden" id="mlogSuggestWrap">
+      <label>Recurring in your calendar</label>
+      <div class="mlog-suggest-chips" id="mlogSuggestChips"></div>
+    </div>
+    <label for="mlogNameInput">Task name</label>
+    <input type="text" id="mlogNameInput" list="mlogNameList" maxlength="60" placeholder="e.g. Hoe Shed 1" autocomplete="off">
+    <datalist id="mlogNameList"></datalist>
+    <p class="mlog-hint" id="mlogMatchHint"></p>
+    <label class="checkbox-row hidden" id="mlogRenameRow"><input type="checkbox" id="mlogRenameTasks" checked><span id="mlogRenameLabel"></span></label>
+    <label for="mlogShedInput">Shed <span class="mlog-opt">(optional)</span></label>
+    <input type="text" id="mlogShedInput" list="mlogShedList" maxlength="30" placeholder="e.g. Shed 1" autocomplete="off">
+    <datalist id="mlogShedList"></datalist>
+    <label for="mlogCatInput">Category <span class="mlog-opt">(optional)</span></label>
+    <input type="text" id="mlogCatInput" list="mlogCatList" maxlength="30" placeholder="e.g. Grounds, Pest control, Equipment" autocomplete="off">
+    <datalist id="mlogCatList"></datalist>
+    <label for="mlogWhoInput">Assign to <span class="mlog-opt">(optional)</span></label>
+    <div class="mlog-who">
+      <div class="assignee-chips" id="mlogWhoChips"></div>
+      <div class="ai-icon-row"><input type="text" id="mlogWhoInput" list="assigneeList" placeholder="Type a name or tap one below" maxlength="40" autocomplete="off" title="Who does this job"><button class="btn-ghost-ai" id="mlogWhoAdd" title="Add this person (or press Enter)" aria-label="Add this person" type="button">+</button></div>
+      <div class="assignee-picks" id="mlogWhoPicks" aria-label="Tap a name to assign"></div>
+    </div>
+    <p class="mlog-hint">Days you plan in the Routine Tracker go to these people. They see them in the Crew app.</p>
+    <label class="checkbox-row hidden" id="mlogWhoOpenRow" title="Give the days already planned (not done yet) to the same people"><input type="checkbox" id="mlogWhoOpen" checked><span id="mlogWhoOpenLabel"></span></label>
+    <label for="mlogEveryInput">Should be done every (days)</label>
+    <input type="number" id="mlogEveryInput" min="1" max="365" inputmode="numeric" placeholder="7">
+    <p class="mlog-hint">Sets the colours: amber when it's nearly due, red once it's overdue.</p>
+    <button class="btn-app" id="mlogSaveBtn" style="margin-top:6px;">Save</button>
+    <button type="button" class="mlog-untrack hidden" id="mlogDeleteBtn">Stop tracking this task</button>
+  </div>
+</div>
+
+<div class="form-modal" id="copyModal">
+  <div class="form-modal-head"><h2 id="copyModalTitle">Copy task</h2><button id="closeCopyModal" aria-label="Close">✕</button></div>
+  <div class="form-modal-body">
+    <p id="copyModalDesc" style="font-size:12.5px;color:var(--muted);margin:0 0 8px;"></p>
+    <div id="copyDestSelectRow">
+      <label for="copyDestSelect">Copy to</label>
+      <select id="copyDestSelect">
+        <option value="backlog" id="copyOptBacklog">Backlog (no date)</option>
+        <option value="sameday" id="copyOptSameDay">Same day</option>
+        <option value="pick">Pick a date…</option>
+      </select>
+    </div>
+    <div id="copyDateRow" style="display:none;">
+      <label for="copyDateInput">Target date</label>
+      <input type="date" id="copyDateInput">
+    </div>
+    <button class="btn-app" id="confirmCopyBtn" style="margin-top:10px;">Copy</button>
+  </div>
+</div>
+
+<div class="form-modal ev-wide mts-modal" id="mtSumModal" role="dialog" aria-modal="true" aria-labelledby="mtsTitle">
+  <div class="form-modal-head"><span class="ev-head-ic sr-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><div class="bm-head-text"><h2 id="mtsTitle">Maintenance summary</h2><div class="bm-head-sub" id="mtsSub"></div></div><button id="closeMtSum" aria-label="Close">✕</button></div>
+  <div class="form-modal-body mts-body">
+    <div class="mts-per" id="mtsPeriod" role="group" aria-label="Period"><button type="button" data-p="30">Last 30 days</button><button type="button" data-p="month">This month</button><button type="button" data-p="90">Last 3 months</button><button type="button" data-p="all">All time</button></div>
+    <div id="mtsContent"></div>
+  </div>
+  <div class="bm-foot"><button type="button" class="bm-cancel" id="mtsCloseBtn">Close</button><button class="btn-app" id="mtsPdfBtn"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-right:6px"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Download PDF</button></div>
+</div>
+
+<div class="form-modal ev-wide" id="startRepairModal" role="dialog" aria-modal="true" aria-labelledby="srTitle">
+  <div class="form-modal-head"><span class="ev-head-ic sr-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span><div class="bm-head-text"><h2 id="srTitle">Start repair</h2><div class="bm-head-sub" id="srSub"></div></div><button id="closeStartRepair" aria-label="Close">✕</button></div>
+  <div class="form-modal-body">
+    <label for="srWhoInput">Who <span class="nr-opt">(optional — leave empty for anyone)</span></label>
+    <input type="text" id="srWhoInput" list="assigneeList" maxlength="40" placeholder="e.g. Ben" autocomplete="off">
+    <div class="bm-color-note"><span class="bm-cn-dot"></span><span>No due date on the job. Workers see it in <b>Check maintenance</b>; its deadline is the day you put that task on.</span></div>
+  </div>
+  <div class="bm-foot"><button type="button" class="bm-cancel" id="srCancelBtn">Cancel</button><button class="btn-app" id="srStartBtn">Start repair</button></div>
+</div>
+
+<div class="form-modal" id="newReportModal">
+  <div class="form-modal-head"><h2>New report</h2><button id="closeNewReportModal" aria-label="Close">✕</button></div>
+  <div class="form-modal-body nr-body">
+    <label>Photo <span class="nr-opt">(optional)</span></label>
+    <label class="nr-photo" id="nrPhotoBox">
+      <input type="file" accept="image/*" id="nrPhotoInput" hidden>
+      <span class="nr-photo-empty" id="nrPhotoEmpty">📷 Add a photo — or skip it, you can save without one</span>
+      <img id="nrPhotoPreview" alt="" hidden>
+    </label>
+    <label>What's the problem?</label>
+    <div class="nr-types" id="nrTypes"></div>
+    <input type="text" id="nrOtherInput" maxlength="40" placeholder="Type the problem, e.g. Broken gate" hidden>
+    <label>How urgent?</label>
+    <div class="nr-seg" id="nrUrgSeg"><button type="button" class="active" data-urgent="0">Can wait</button><button type="button" data-urgent="1">🔴 Urgent</button></div>
+    <label>Where is it?</label>
+    <div class="nr-seg" id="nrLocSeg"><button type="button" class="active" data-loc="shed">In a shed</button><button type="button" data-loc="farm">Around the farm</button></div>
+    <input type="number" id="nrShedInput" inputmode="numeric" min="1" max="99" placeholder="Shed number, e.g. 3">
+    <input type="text" id="nrPlaceInput" maxlength="40" placeholder="Place, e.g. Pump house" hidden>
+    <label for="nrNotesInput">Note <span class="nr-opt">(optional)</span></label>
+    <textarea id="nrNotesInput" rows="2" maxlength="200" placeholder="e.g. Back left corner, near feeder line 2"></textarea>
+    <label for="nrByInput">Reported by</label>
+    <input type="text" id="nrByInput" maxlength="40" placeholder="Your name">
+    <label>What happens next? <span class="nr-opt" id="nrRouteHint"></span></label>
+    <div class="nr-route" id="nrRoute" role="group" aria-label="What happens next">
+      <button type="button" data-route="task"><b>Make it a task</b><span>One-off job (clean-up, dead birds). Goes on a day or the Backlog with the photo.</span></button>
+      <button type="button" data-route="repair"><b>Repair job</b><span>Something broken. Goes to In progress on the Maintenance board.</span></button>
+      <button type="button" data-route="log"><b>Just log it</b><span>Nothing to do now. Stays Open as a record.</span></button>
+    </div>
+    <div class="nr-route-opts" id="nrTaskOpts">
+      <div class="nr-days" id="nrDays"><button type="button" data-day="0" class="active">Today</button><button type="button" data-day="1">Tomorrow</button><button type="button" data-day="pick">Pick a day</button><button type="button" data-day="backlog">Backlog</button></div>
+      <input type="date" id="nrDayInput" hidden aria-label="Task day">
+    </div>
+    <div class="nr-route-opts" id="nrWhoRow"><label for="nrWhoInput">Who <span class="nr-opt">(optional)</span></label><input type="text" id="nrWhoInput" list="assigneeList" maxlength="40" placeholder="e.g. Juan" autocomplete="off"></div>
+    <p class="nr-hint" id="nrHint"></p>
+    <button class="btn-app" id="nrSaveBtn" disabled>Save report</button>
+  </div>
+</div>
+
+<div class="form-modal" id="addTasksSheet" aria-labelledby="atTitle">
+  <div class="form-modal-head"><h2 id="atTitle">Add tasks</h2><button id="closeAddTasksSheet" aria-label="Close">✕</button></div>
+  <div class="form-modal-body at-body">
+    <div class="at-days" id="atDays"></div>
+    <div class="at-new">
+      <input type="text" id="atNewInput" maxlength="50" placeholder="Type a new task, or search…" autocomplete="off">
+      <button type="button" id="atNewAddBtn" disabled>Add</button>
+    </div>
+    <button type="button" class="at-more" id="atMoreBtn">More options — notes, people, repeat</button>
+    <div class="at-sec"><span>Frequent tasks</span><small>tap to select</small></div>
+    <div class="at-freq" id="atFreq"></div>
+    <div class="at-sec"><span>Backlog <b id="atBacklogCount"></b></span><small>tap to schedule</small></div>
+    <div class="at-backlog" id="atBacklog"></div>
+    <div class="at-also"><span>Also:</span><button type="button" id="atNewBatchBtn">＋ New batch</button><button type="button" id="atNewAuditBtn">＋ New audit</button></div>
+  </div>
+  <div class="at-foot"><button type="button" class="btn-app" id="atAddBtn" disabled>Select tasks to add</button></div>
+</div>
+
+<div class="form-modal" id="cwBatchInfoModal">
+  <div class="form-modal-head"><h2 id="biTitle">Current batch</h2><button id="closeBatchInfo" aria-label="Close">✕</button></div>
+  <div class="form-modal-body" id="biBody"></div>
+</div>
+
+<div class="form-modal" id="guideModal">
+  <div class="form-modal-head"><div class="g-head-text"><h2>Farm guide</h2><div class="g-head-sub">What workers see in the Crew app's Guide — every shed by its own age</div></div><div class="g-head-actions gm-head-host" id="guideHeadActions"></div><button id="closeGuideModal" aria-label="Close">✕</button></div>
+  <div class="g-page-wrap">
+    <div class="form-modal-body" id="guideModalBody"></div>
+  </div>
+</div>
+
+<div class="form-modal" id="wxModal">
+  <div class="form-modal-head"><h2 id="wxModalTitle">Weather</h2><button id="closeWxModal" aria-label="Close">✕</button></div>
+  <div class="form-modal-body" id="wxModalBody"></div>
+</div>
+
+<div class="form-modal" id="searchModal">
+  <div class="form-modal-head"><h2>🔍 Search</h2><button id="closeSearchModal" aria-label="Close">✕</button></div>
+  <div class="search-input-wrap"><input type="text" id="searchInput" placeholder="Tasks, notes, people, reports, sheds, audits…" autocomplete="off"></div>
+  <div class="form-modal-body" id="searchResults"></div>
+</div>
+
+<div class="form-modal" id="restoreModal">
+  <div class="form-modal-head"><h2>🕓 Restore a previous version</h2><button id="closeRestoreModal" aria-label="Close">✕</button></div>
+  <div class="form-modal-body">
+    <label for="restoreDateInput">Choose a date (last 7 days)</label>
+    <input type="date" id="restoreDateInput">
+    <div class="bulk-preview" id="restoreStatus">Loading restore points…</div>
+    <div class="restore-list" id="restoreList"></div>
+    <p style="font-size:11.5px;color:var(--muted);margin:4px 0 0;">Restoring replaces tasks, batches, events and frequent tasks with the chosen version. History and reports are kept. Your current data is saved as a "Before restore" point first, and you can Undo straight after.</p>
+    <button class="btn-danger-outline" id="confirmRestoreBtn" style="margin-top:8px;" disabled>Choose a restore point</button>
+  </div>
+</div>
+<script src="js/manager.js"></script>
+<script src="js/register-sw.js"></script>
+</body>
+</html>
