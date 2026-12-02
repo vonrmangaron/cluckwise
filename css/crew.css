@@ -1034,3 +1034,4 @@
   body.theme-dark .fo-ok{background:rgba(19,128,109,.24);color:#8FD9B5}
   body.theme-dark .fo-pre{background:rgba(240,162,26,.14);color:#FFD164;border-color:rgba(240,162,26,.3)}
   .fo-ok svg,.fo-pre svg{flex:none;width:20px;height:20px}
+  .g2-whole-note{ display:block; margin-top:4px; color:var(--muted); font-weight:500; }

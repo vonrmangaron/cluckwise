@@ -72,7 +72,8 @@
     const a = sel ? (sel.age == null ? 0 : Math.max(0, sel.age) + off) : Math.max(0, o.age || 0);
     let tb = 0, tf = 0, tw = 0;
     list.forEach(s=>{ if(s.age != null && s.birds){ tb += s.birds; tf += s.birds * o.feedG(s.age) / 1000; tw += s.birds * o.waterMl(s.age) / 1000; } });
-    const totals = tb ? [['Birds', fmt(tb), ''], ['Feed today', fmt(tf), 'kg'], ['Water today', fmt(tw), 'L']].map(([k, v, u])=> `<span><small>${k}</small><b>${v}${u ? ' <i>' + u + '</i>' : ''}</b></span>`).join('') : '';
+    // birds placed — Cluckwise doesn't count losses, so feed and water here are a little high late in the batch
+    const totals = tb ? [['Birds placed', fmt(tb), ''], ['Feed today', fmt(tf), 'kg'], ['Water today', fmt(tw), 'L']].map(([k, v, u])=> `<span title="Worked out from birds placed. Real use is a little lower as birds are lost."><small>${k}</small><b>${v}${u ? ' <i>' + u + '</i>' : ''}</b></span>`).join('') : '';
     const bar = list.length ? `<div class="gm-bar"><div class="gm-pills">${list.map(s=> pill(s, s === sel)).join('')}</div><div class="gm-tot">${totals}</div></div>`
       : `<div class="gm-bar"><p class="g2-hint">${esc(tt('noBatch', { n: a }))}</p><div class="g2-step"><button type="button" data-g-age="-1" aria-label="Previous day">−</button><button type="button" data-g-age="1" aria-label="Next day">+</button></div></div>`;
     const empty = sel && sel.age == null;
@@ -104,7 +105,7 @@
       const stats = [[ICON.weight, 'g2-teal', 'Weight · target', kgTxt(o.kg(a)), '—'], [ICON.feed, 'g2-amber', 'Feed · a day', fg + ' g', birds ? fmt(birds * fg / 1000) + ' kg' : '—'],
         [ICON.water, 'g2-blue', 'Water · a day', wm + ' ml', birds ? fmt(birds * wm / 1000) + ' L' : '—']];
       grid += `<div class="gm-card gm-ross"><span class="g2-cap g2-teal-t">Ross 308 · day ${a}</span>${stats.map(([i, tone, k, v, tot])=>
-        `<span class="gm-rs"><span class="g2-ico ${tone}">${ic(i, 15)}</span><span class="gm-rv"><small>${k}</small><b>${v}</b></span><span class="gm-rv gm-rt"><small>whole shed</small><b>${tot}</b></span></span>`).join('')}</div>`;
+        `<span class="gm-rs"><span class="g2-ico ${tone}">${ic(i, 15)}</span><span class="gm-rv"><small>${k}</small><b>${v}</b></span><span class="gm-rv gm-rt"><small>whole shed</small><b>${tot}</b></span></span>`).join('')}${birds ? `<span class="gm-rnote">${esc(tt('wholeNote'))}</span>` : ''}</div>`;
     }
     return `<div class="g2 g2-wide gm gm-sheds">${bar}${head}${grid}${checkChips(o)}</div>`;
   }
@@ -281,6 +282,7 @@
   .gm-clock small{ font-size:13px; font-weight:600; color:var(--g2-muted); }
   .gm-ross{ padding:10px 14px; display:flex; align-items:center; gap:14px 22px; flex-wrap:wrap; }
   .gm-ross > .g2-cap{ width:130px; font-size:11.5px; }
+  .gm-rnote{ flex-basis:100%; font-size:12px; color:var(--muted); }
   .gm-rs{ display:flex; align-items:center; gap:9px; }
   .gm-rs .g2-ico{ width:28px; height:28px; border-radius:50%; }
   .gm-rv{ display:flex; flex-direction:column; font-variant-numeric:tabular-nums; }

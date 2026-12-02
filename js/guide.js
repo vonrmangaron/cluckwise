@@ -10,7 +10,7 @@
   const TXT = {
     en: {
       hi:"Tap your shed. I'll show you what's right for its age today.", checks:'Quick checks', every:'every shed',
-      shed:'Shed {n}', day:'Day {n}', today:'Today', todayIs:'today day {n}', empty:'Empty', birds:'{n} birds', back:'Back', chicks:'Chicks {d}',
+      shed:'Shed {n}', day:'Day {n}', today:'Today', todayIs:'today day {n}', empty:'Empty', birds:'{n} birds placed', back:'Back', chicks:'Chicks {d}',
       tip0:'Chicks first! Warm floor, water and feed close by. Walk slow.',
       tip1:'Still babies. Keep them warm, and lift the drinkers a little every couple of days.',
       tip2:'Growing fast! Lift drinkers and pans to their height.',
@@ -19,7 +19,7 @@
       feedF:'Pans still down on the litter, full of feed. Chicks walk in to eat.',
       temp:'Temperature', rh:'Humidity {rh} %', ctrl:'The shed controller should show about this.',
       light:'Lighting', lh:'{h} h light', dh:'{h} h dark', bright:'Bright — 30 to 40 lux so chicks find feed and water.', dim:'Dim — 5 to 10 lux. Dark hours all in one block.',
-      ross:'Ross 308 · day {n} · per bird', weight:'Weight', feed:'Feed', water:'Water', target:'target', aday:'a day', whole:'Whole shed today',
+      ross:'Ross 308 · day {n} · per bird', weight:'Weight', feed:'Feed', water:'Water', target:'target', aday:'a day', whole:'Whole shed today', wholeNote:'From birds placed. Real use is a little lower as birds are lost.',
       note:"Targets from the Ross 308 handbook and your manager's settings. If the shed looks wrong, tell your manager.",
       emptyHi:'No birds yet. This is how Shed {n} should look when the chicks walk in.', ready:'Ready for chicks',
       r1t:'Heat on early', r1d:'Warm the shed for 1–2 days before chicks come. Floor 28–30°, air {t}° at chick height.',
@@ -35,7 +35,7 @@
     },
     es: {
       hi:'Toca tu galpón. Te muestro lo correcto para su edad hoy.', checks:'Revisiones rápidas', every:'todos los galpones',
-      shed:'Galpón {n}', day:'Día {n}', today:'Hoy', todayIs:'hoy día {n}', empty:'Vacío', birds:'{n} aves', back:'Volver', chicks:'Pollitos {d}',
+      shed:'Galpón {n}', day:'Día {n}', today:'Hoy', todayIs:'hoy día {n}', empty:'Vacío', birds:'{n} aves al inicio', back:'Volver', chicks:'Pollitos {d}',
       tip0:'¡Primero los pollitos! Piso tibio, agua y alimento cerca. Camina despacio.',
       tip1:'Todavía son bebés. Mantenlos calientes y sube un poco los bebederos cada par de días.',
       tip2:'¡Crecen rápido! Sube bebederos y platos a su altura.',
@@ -44,7 +44,7 @@
       feedF:'Platos todavía en la cama, llenos de alimento. Los pollitos entran a comer.',
       temp:'Temperatura', rh:'Humedad {rh} %', ctrl:'El controlador del galpón debe mostrar más o menos esto.',
       light:'Iluminación', lh:'{h} h de luz', dh:'{h} h de oscuridad', bright:'Brillante: 30 a 40 lux para que encuentren agua y alimento.', dim:'Tenue: 5 a 10 lux. Las horas de oscuridad en un solo bloque.',
-      ross:'Ross 308 · día {n} · por ave', weight:'Peso', feed:'Alimento', water:'Agua', target:'objetivo', aday:'al día', whole:'Todo el galpón hoy',
+      ross:'Ross 308 · día {n} · por ave', weight:'Peso', feed:'Alimento', water:'Agua', target:'objetivo', aday:'al día', whole:'Todo el galpón hoy', wholeNote:'Según las aves al inicio. El consumo real es algo menor al perder aves.',
       note:'Objetivos del manual Ross 308 y de tu encargado. Si el galpón se ve mal, avisa al encargado.',
       emptyHi:'Todavía no hay aves. Así debe verse el Galpón {n} cuando entren los pollitos.', ready:'Listo para los pollitos',
       r1t:'Calefacción temprano', r1d:'Calienta el galpón 1–2 días antes. Piso 28–30°, aire {t}° a la altura de los pollitos.',
@@ -60,7 +60,7 @@
     },
     tl: {
       hi:'I-tap ang kulungan mo. Ipapakita ko kung ano ang tama sa edad nito ngayon.', checks:'Mabilisang tsek', every:'lahat ng kulungan',
-      shed:'Kulungan {n}', day:'Araw {n}', today:'Ngayon', todayIs:'ngayon araw {n}', empty:'Walang laman', birds:'{n} ibon', back:'Bumalik', chicks:'Sisiw {d}',
+      shed:'Kulungan {n}', day:'Araw {n}', today:'Ngayon', todayIs:'ngayon araw {n}', empty:'Walang laman', birds:'{n} ibong inilagay', back:'Bumalik', chicks:'Sisiw {d}',
       tip0:'Sisiw muna! Mainit na sahig, tubig at pakain na malapit. Maglakad nang dahan-dahan.',
       tip1:'Mga sanggol pa. Panatilihing mainit, at itaas nang kaunti ang inuman kada ilang araw.',
       tip2:'Mabilis lumaki! Itaas ang inuman at pakainan sa taas nila.',
@@ -69,7 +69,7 @@
       feedF:'Nakababa pa ang pan sa sapin, puno ng pakain. Pumapasok ang sisiw para kumain.',
       temp:'Temperatura', rh:'Halumigmig {rh} %', ctrl:'Dapat ganito halos ang nasa controller ng kulungan.',
       light:'Ilaw', lh:'{h} oras na ilaw', dh:'{h} oras na dilim', bright:'Maliwanag — 30 hanggang 40 lux para makita ng sisiw ang pakain at tubig.', dim:'Madilim-dilim — 5 hanggang 10 lux. Isang tuloy-tuloy na bloke ang dilim.',
-      ross:'Ross 308 · araw {n} · bawat ibon', weight:'Timbang', feed:'Pakain', water:'Tubig', target:'target', aday:'bawat araw', whole:'Buong kulungan ngayon',
+      ross:'Ross 308 · araw {n} · bawat ibon', weight:'Timbang', feed:'Pakain', water:'Tubig', target:'target', aday:'bawat araw', whole:'Buong kulungan ngayon', wholeNote:'Batay sa ibong inilagay. Medyo mas mababa ang totoo habang may namamatay.',
       note:'Mga target mula sa Ross 308 at sa manager mo. Kung may mali sa kulungan, sabihan ang manager.',
       emptyHi:'Wala pang ibon. Ganito dapat ang Kulungan {n} pagdating ng sisiw.', ready:'Handa na sa sisiw',
       r1t:'Painitin nang maaga', r1d:'Painitin ang kulungan 1–2 araw bago dumating ang sisiw. Sahig 28–30°, hangin {t}° sa taas ng sisiw.',
@@ -85,7 +85,7 @@
     },
     id: {
       hi:'Ketuk kandangmu. Aku tunjukkan yang benar untuk umurnya hari ini.', checks:'Cek cepat', every:'semua kandang',
-      shed:'Kandang {n}', day:'Hari {n}', today:'Hari ini', todayIs:'hari ini hari {n}', empty:'Kosong', birds:'{n} ekor', back:'Kembali', chicks:'DOC {d}',
+      shed:'Kandang {n}', day:'Hari {n}', today:'Hari ini', todayIs:'hari ini hari {n}', empty:'Kosong', birds:'{n} ekor masuk', back:'Kembali', chicks:'DOC {d}',
       tip0:'Anak ayam dulu! Lantai hangat, air dan pakan dekat. Jalan pelan-pelan.',
       tip1:'Masih bayi. Jaga tetap hangat, dan naikkan tempat minum sedikit tiap dua hari.',
       tip2:'Tumbuh cepat! Naikkan tempat minum dan pakan setinggi mereka.',
@@ -94,7 +94,7 @@
       feedF:'Piring pakan masih di litter, penuh pakan. Anak ayam masuk untuk makan.',
       temp:'Suhu', rh:'Kelembapan {rh} %', ctrl:'Controller kandang harus menunjukkan kira-kira ini.',
       light:'Pencahayaan', lh:'{h} jam terang', dh:'{h} jam gelap', bright:'Terang — 30 sampai 40 lux agar anak ayam menemukan pakan dan air.', dim:'Redup — 5 sampai 10 lux. Jam gelap dalam satu blok.',
-      ross:'Ross 308 · hari {n} · per ekor', weight:'Bobot', feed:'Pakan', water:'Air', target:'target', aday:'per hari', whole:'Seluruh kandang hari ini',
+      ross:'Ross 308 · hari {n} · per ekor', weight:'Bobot', feed:'Pakan', water:'Air', target:'target', aday:'per hari', whole:'Seluruh kandang hari ini', wholeNote:'Dari jumlah ayam masuk. Pemakaian nyata sedikit lebih rendah karena ada yang mati.',
       note:'Target dari panduan Ross 308 dan manajermu. Kalau kandang terlihat salah, beri tahu manajer.',
       emptyHi:'Belum ada ayam. Begini Kandang {n} harus terlihat saat anak ayam masuk.', ready:'Siap untuk DOC',
       r1t:'Pemanas lebih awal', r1d:'Hangatkan kandang 1–2 hari sebelum DOC datang. Lantai 28–30°, udara {t}° setinggi anak ayam.',
@@ -227,7 +227,7 @@
   }
 
   // ---------- sheds ----------
-  // Every shed in the running batch and the next one: its own age (from its placement day) and birds now,
+  // Every shed in the running batch and the next one: its own age (from its placement day) and birds placed,
   // or empty with the next chicks date. Sheds placed on different days keep their own age.
   function shedList(batches, td){
     const days = (a, z)=> Math.round((new Date(z + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000);
@@ -239,7 +239,7 @@
     if(live) (live.sheds || []).forEach(sh=>{
       const n = num(sh.shed); if(n == null) return;
       const inNow = sh.placement && sh.placement <= td && td <= (sh.cleanout || live.end);
-      if(inNow){ const pb = live.birdsNow && live.birdsNow.perShed; put(n, { age: days(sh.placement, td), birds: Number(pb && pb[String(n)]) || 0 }); }
+      if(inNow) put(n, { age: days(sh.placement, td), birds: Number(sh.birds) || 0 });   // birds placed (Cluckwise doesn't count losses)
       else if(sh.placement && sh.placement > td) put(n, { chicks: sh.placement });
       else put(n, {});
     });
@@ -318,7 +318,8 @@
         </div>
         ${sh.birds ? `<div class="g2-whole"><span class="g2-small"><b>${esc(tt('whole'))}</b></span>
           <span class="g2-line"><span class="g2-ico g2-amber g2-sm">${ic(ICON.feed, 16)}</span><span>${esc(tt('feed'))}</span><b>${fmt(sh.birds * fg / 1000)} kg</b></span>
-          <span class="g2-line"><span class="g2-ico g2-blue g2-sm">${ic(ICON.water, 16)}</span><span>${esc(tt('water'))}</span><b>${fmt(sh.birds * wm / 1000)} L</b></span></div>` : ''}
+          <span class="g2-line"><span class="g2-ico g2-blue g2-sm">${ic(ICON.water, 16)}</span><span>${esc(tt('water'))}</span><b>${fmt(sh.birds * wm / 1000)} L</b></span>
+          <span class="g2-small g2-whole-note">${esc(tt('wholeNote'))}</span></div>` : ''}
       </div>
       <p class="g2-note">${esc(tt('note'))}</p></div>`;
     return h;

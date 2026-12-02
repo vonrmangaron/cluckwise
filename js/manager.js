@@ -753,6 +753,8 @@
   function shedCleanout(b, sh){ return sh.cleanout || b.end; }
   // the shed's last weigh-in day: the clean-out
   function shedWeighEnd(b, sh){ const c = shedCleanout(b, sh); return sh.closed && (!c || sh.closed < c) ? sh.closed : c; }
+  // Days from chicks-in to clean-out for a new shed (Settings › Farm & staff; default 52)
+  function cleanoutDays(){ const n = parseInt(settings && settings.cleanoutDays, 10); return n >= 20 && n <= 120 ? n : 52; }
   function weighWeeks(placement, cleanout){ return placement && cleanout && cleanout >= placement ? Math.floor((toDateObj(cleanout) - toDateObj(placement)) / (7*86400000)) : 0; }
   // Which copy survives a duplicate: ticked, then assigned, then oldest, then id — fixed order so every device agrees.
   function weighKeeperCompare(a, b){
@@ -820,7 +822,7 @@
       if(plan.adopt.has(t.id)) Object.assign(t, plan.adopt.get(t.id));
       if(plan.move.has(t.id)) t.date = plan.move.get(t.id);
     });
-    plan.add.forEach(a=> out.push(Object.assign({ id:uid(), name:a.name, icon:'⚖️', date:a.date, status:'open', createdAt:Date.now(), order:nextOrder(), assignees:[] }, a.meta)));
+    plan.add.forEach(a=>{ const d = a.meta && a.meta.dayAge; out.push(Object.assign({ id:uid(), name:a.name, icon:'⚖️', date:a.date, status:'open', createdAt:Date.now(), order:nextOrder(), assignees:[] }, d ? { notes:`Ross 308 target at day ${d}: about ${guideRossKg(d).toFixed(2)} kg a bird.` } : {}, a.meta)); });
     return out;
   }
   function weighSummary(p){
@@ -858,76 +860,104 @@
     offerUndo(`Weigh-ins: ${weighSummary(plan)}`, undoSnap);
   }
   // ----- Batch modal (add + edit) -----
+  // 2026-12-03: the sheds come from the farm's shed list (Settings › Farm & staff › Sheds) — tick the ones in
+  // this batch. Each shed: chicks-in date, birds placed, clean-out date. Clean-out fills in at chicks-in +
+  // cleanoutDays() (52 by default) until the manager types their own. With no farm sheds set, a count of sheds 1..N.
   let batchModalEditing = null;
+  let bmPicked = [];   // shed names in this batch, in farm order
   function readShedRows(){
     return [...BODY.querySelectorAll('#shedInputsContainer .bm-shed-row')].map(r=> ({
       shed: r.dataset.shed,
       placement: r.querySelector('.shed-date-input').value,
       cleanout: r.querySelector('.shed-cleanout-input').value,
+      birds: r.querySelector('.shed-birds-input').value,
+      auto: r.dataset.auto === '1',
     }));
   }
-  function renderShedInputs(n, seed){
+  const shedSort = (a, b)=> String(a).localeCompare(String(b), undefined, { numeric:true });
+  // The sheds the form offers: the farm's list plus any shed this batch already has
+  function bmShedChoices(seed){ const all = farmSheds().map(String); (seed || []).forEach(sh=>{ if(!all.includes(String(sh.shed))) all.push(String(sh.shed)); }); return all.sort(shedSort); }
+  function bmUsePicker(){ return farmSheds().length > 0; }
+  function renderShedPick(){
+    const box = $('#bmShedPick'), use = bmUsePicker();
+    box.hidden = !use; $('#bmStepper').hidden = use;
+    if(!use) return;
+    const all = bmShedChoices(readShedRows().concat(bmPicked.map(n=> ({ shed:n }))));
+    box.innerHTML = `<span class="bm-pick-l">In this batch</span>` + all.map(n=> `<button type="button" class="bm-pick-chip${bmPicked.includes(n) ? ' on' : ''}" data-bm-shed="${escapeHtmlAttr(n)}" aria-pressed="${bmPicked.includes(n)}" title="${bmPicked.includes(n) ? 'Take Shed ' + escapeHtmlAttr(n) + ' out of this batch' : 'Put Shed ' + escapeHtmlAttr(n) + ' in this batch'}">Shed ${escapeHtml(n)}</button>`).join('')
+      + `<button type="button" class="bm-pick-all" data-bm-all title="${bmPicked.length === all.length ? 'Take every shed out' : 'Put every shed in this batch'}">${bmPicked.length === all.length ? 'None' : 'All'}</button>`;
+  }
+  function renderShedInputs(list, seed){
+    if(typeof list === 'number'){ const o = []; for(let i = 1; i <= list; i++) o.push(String(i)); list = o; }
     const box = $('#shedInputsContainer');
     const byShed = new Map((seed || readShedRows()).map(sh=> [String(sh.shed), sh]));
     box.innerHTML = '';
-    if(n > 0){
+    if(list.length){
       const head = document.createElement('div');
       head.className = 'bm-shed-head';
-      head.innerHTML = '<span>Shed</span><span>Placed</span><span>Clean-out</span><span>Days</span>';
+      head.innerHTML = '<span>Shed</span><span>Chicks in</span><span>Birds placed</span><span>Clean-out</span><span>Days</span>';
       box.appendChild(head);
     }
-    for(let i=1;i<=n;i++){
-      const cur = byShed.get(String(i)) || {};
+    list.forEach(name=>{
+      const cur = byShed.get(String(name)) || {};
       const row = document.createElement('div');
       row.className = 'bm-shed-row';
-      row.dataset.shed = i;
-      row.innerHTML = `<span class="bm-shed-name">Shed ${i}</span>
-        <input type="date" class="shed-date-input" data-shed="${i}" aria-label="Shed ${i} placement date" value="${cur.placement || ''}">
-        <input type="date" class="shed-cleanout-input" data-shed="${i}" aria-label="Shed ${i} cleanout date" value="${cur.cleanout || ''}">
+      row.dataset.shed = name;
+      // a shed with no clean-out of its own yet takes the default
+      row.dataset.auto = cur.cleanout ? (cur.auto ? '1' : '0') : '1';
+      const n = escapeHtmlAttr(name);
+      row.innerHTML = `<span class="bm-shed-name">Shed ${escapeHtml(name)}</span>
+        <input type="date" class="shed-date-input" aria-label="Shed ${n} chicks-in date" title="The day the chicks go into Shed ${n}" value="${cur.placement || ''}">
+        <input type="number" class="shed-birds-input" min="0" max="500000" step="1" inputmode="numeric" placeholder="e.g. 30000" aria-label="Shed ${n} birds placed" title="How many chicks go into Shed ${n}. The guide works out whole-shed feed and water from it." value="${cur.birds || ''}">
+        <input type="date" class="shed-cleanout-input" aria-label="Shed ${n} clean-out date" title="The day Shed ${n} is cleaned out. Fills in ${cleanoutDays()} days after chicks-in; change it if yours is different." value="${cur.cleanout || ''}">
         <span class="bm-shed-days"></span>`;
       box.appendChild(row);
-    }
-    if(n > 1){
-      const copy = document.createElement('button');
-      copy.type = 'button';
-      copy.className = 'bm-copy-cleanout';
-      copy.textContent = "Use Shed 1's cleanout for all sheds";
-      box.appendChild(copy);
-    }
+    });
+    $('#bmFill').hidden = list.length < 2;
     refreshBatchForm();
+  }
+  // chicks-in changed → the default clean-out follows (unless the manager typed their own)
+  function bmAutoCleanout(row){
+    if(row.dataset.auto !== '1') return;
+    const a = row.querySelector('.shed-date-input').value;
+    row.querySelector('.shed-cleanout-input').value = a ? addDaysStr(a, cleanoutDays()) : '';
   }
   function batchFormState(){
     const number = $('#batchNumberInput').value.trim();
-    const start = $('#batchStartInput').value;
     const sheds = readShedRows();
+    const places = sheds.map(sh=> sh.placement).filter(Boolean).sort();
+    const start = sheds.length ? (places[0] || '') : $('#batchStartInput').value;
     let error = '';
     if(!number) error = 'Enter a batch number.';
-    else if(!start) error = 'Choose a start date.';
+    else if(!sheds.length && !start) error = 'Choose a start date, or add the sheds.';
     else {
       for(const sh of sheds){
-        if(!sh.placement || !sh.cleanout){ error = `Shed ${sh.shed} needs both a placement and a cleanout date.`; break; }
-        if(sh.cleanout < sh.placement){ error = `Shed ${sh.shed}: cleanout can't be before placement.`; break; }
+        if(!sh.placement){ error = `Shed ${sh.shed} needs its chicks-in date.`; break; }
+        if(!sh.cleanout){ error = `Shed ${sh.shed} needs a clean-out date.`; break; }
+        if(sh.cleanout < sh.placement){ error = `Shed ${sh.shed}: clean-out can't be before chicks-in.`; break; }
+        if(sh.birds !== '' && !(Number(sh.birds) >= 0)){ error = `Shed ${sh.shed}: birds placed must be a number.`; break; }
       }
     }
     const end = sheds.length ? (sheds.map(sh=> sh.cleanout).filter(Boolean).sort().pop() || '') : $('#batchEndInput').value;
-    if(!error && end && start && end < start) error = sheds.length ? 'A shed cleanout is before the batch start date.' : 'End date must be after the start date.';
-    return { number, start, end, sheds, error, color: $('#batchColorInput').value, withChecklist: $('#batchChecklistBox').checked };
+    if(!error && end && start && end < start) error = 'End date must be after the start date.';
+    return { number, start, end, sheds, error, breed: $('#batchBreedInput').value.trim().slice(0, 40), color: $('#batchColorInput').value, withChecklist: $('#batchChecklistBox').checked };
   }
   function refreshBatchForm(){
     const st = batchFormState();
     BODY.querySelectorAll('#shedInputsContainer .bm-shed-row').forEach(r=>{
       const a = r.querySelector('.shed-date-input').value, c = r.querySelector('.shed-cleanout-input').value, o = r.querySelector('.bm-shed-days');
-      if(o) o.textContent = a && c && c >= a ? `${Math.round((toDateObj(c) - toDateObj(a)) / 86400000)} days` : '';
+      if(o){ o.textContent = a && c && c >= a ? `${Math.round((toDateObj(c) - toDateObj(a)) / 86400000)} days` : ''; o.title = r.dataset.auto === '1' && c ? 'The farm default — change the clean-out date if this shed is different' : ''; o.classList.toggle('auto', r.dataset.auto === '1' && !!c); }
     });
-    const endInp = $('#batchEndInput');
+    const startInp = $('#batchStartInput'), endInp = $('#batchEndInput');
+    const birds = st.sheds.reduce((n, sh)=> n + (Number(sh.birds) || 0), 0);
     if(st.sheds.length){
-      endInp.disabled = true;
-      endInp.value = st.end;
-      $('#batchEndHint').textContent = 'set by the latest shed cleanout';
+      startInp.disabled = true; startInp.value = st.start;
+      endInp.disabled = true; endInp.value = st.end;
+      $('#batchEndHint').textContent = `Set by the sheds: first chicks-in to last clean-out${birds ? ' · ' + birds.toLocaleString() + ' birds placed' : ''}.`;
     } else {
-      endInp.disabled = false;
+      startInp.disabled = false; endInp.disabled = false;
       $('#batchEndHint').textContent = 'optional — defaults to 70 days';
     }
+    $('#bmShedsSub').textContent = `Chicks-in → clean-out. Clean-out fills in at ${cleanoutDays()} days; change it if yours is different. Weigh-ins every 7 days until each clean-out.`;
     const err = $('#batchFormError');
     err.textContent = st.error;
     err.hidden = !st.error;
@@ -939,7 +969,7 @@
     const plan = planWeighIns(tasks, [draft], { full:true, batchNumber: st.number, oldSheds: existing ? existing.sheds : null, fromDate: dateKey(new Date()) });
     const total = st.sheds.reduce((n, sh)=> n + weighWeeks(sh.placement, sh.cleanout), 0);
     pv.hidden = false;
-    pv.innerHTML = `<strong>Weigh-ins:</strong> ${total} across ${st.sheds.length} shed${st.sheds.length===1?'':'s'}, every 7 days until each shed's cleanout.`
+    pv.innerHTML = `<strong>Weigh-ins:</strong> ${total} across ${st.sheds.length} shed${st.sheds.length===1?'':'s'}, every 7 days until each shed's clean-out.`
       + `<span class="bm-preview-change">${plan.changes ? 'Saving will: ' + escapeHtml(weighSummary(plan)) : 'Checked — nothing to add, remove or clean up.'}</span>`;
   }
   function openBatchModal(b){
@@ -957,13 +987,18 @@
     num.readOnly = !!b;
     $('#batchStartInput').value = b ? b.start : '';
     $('#batchEndInput').value = b ? b.end : '';
+    $('#batchBreedInput').value = b ? (b.breed || 'Ross 308') : 'Ross 308';
     $('#batchChecklistBox').checked = false;
     if(b) $('#batchColorInput').value = colorForBatchNumber(b.number); else updateBatchColorDefault();
     const legacy = !!b && (b.sheds||[]).some(sh=> !sh.cleanout);
     const sheds = b ? (b.sheds||[]).map(sh=> ({ ...sh, cleanout: sh.cleanout || b.end })) : [];
+    // a new batch starts with every farm shed ticked
+    bmPicked = b ? sheds.map(sh=> String(sh.shed)) : farmSheds().map(String);
     $('#shedCountInput').value = sheds.length || '';
     $('#batchLegacyNote').hidden = !legacy;
-    renderShedInputs(sheds.length, sheds);
+    $('#shedInputsContainer').innerHTML = '';
+    renderShedPick();
+    renderShedInputs(bmUsePicker() ? bmShedChoices(sheds).filter(n=> bmPicked.includes(n)) : sheds.map(sh=> String(sh.shed)), sheds);
     openDrawer('#batchModal');
   }
   // ── Subtasks (2026-10-24): task.subs = [{id, t, done, doneBy, doneAt}] ──
@@ -2885,7 +2920,7 @@
     if(isDay === 0 && (kind === 'clear' || kind === 'mostlyClear')) return ['🌙', label];
     return [icon, label];
   }
-  const APP_VERSION = '1.0.0';
+  const APP_VERSION = '1.1.0';
   const WX_TTL = 30 * 60 * 1000;
   let weatherData = null;
   let weatherFetchInFlight = false;
@@ -6496,13 +6531,41 @@
     const n = Math.max(0, Math.min(30, parseInt(e.target.value, 10) || 0));
     renderShedInputs(n);
   });
-  $('#batchModal').addEventListener('input', (e)=>{ if(e.target.id !== 'shedCountInput') refreshBatchForm(); });
-  $('#batchModal').addEventListener('change', (e)=>{ if(e.target.id !== 'shedCountInput') refreshBatchForm(); });
-  $('#shedInputsContainer').addEventListener('click', (e)=>{
-    if(!e.target.closest('.bm-copy-cleanout')) return;
-    const first = BODY.querySelector('#shedInputsContainer .shed-cleanout-input');
-    if(!first || !first.value){ showToast("Set Shed 1's cleanout date first.", true); return; }
-    BODY.querySelectorAll('#shedInputsContainer .shed-cleanout-input').forEach(inp=> inp.value = first.value);
+  $('#batchModal').addEventListener('input', (e)=>{
+    const row = e.target.closest && e.target.closest('.bm-shed-row');
+    if(row && e.target.classList.contains('shed-cleanout-input')) row.dataset.auto = e.target.value ? '0' : '1';
+    if(row && e.target.classList.contains('shed-date-input')) bmAutoCleanout(row);
+    if(e.target.id !== 'shedCountInput') refreshBatchForm();
+  });
+  $('#batchModal').addEventListener('change', (e)=>{
+    const row = e.target.closest && e.target.closest('.bm-shed-row');
+    if(row && e.target.classList.contains('shed-cleanout-input') && !e.target.value){ row.dataset.auto = '1'; bmAutoCleanout(row); }
+    if(e.target.id !== 'shedCountInput') refreshBatchForm();
+  });
+  $('#bmShedPick').addEventListener('click', (e)=>{
+    const all = e.target.closest('[data-bm-all]'), chip = e.target.closest('[data-bm-shed]');
+    if(!all && !chip) return;
+    const choices = bmShedChoices(readShedRows().concat(bmPicked.map(n=> ({ shed:n }))));
+    if(all) bmPicked = bmPicked.length === choices.length ? [] : choices.slice();
+    else { const n = chip.dataset.bmShed; bmPicked = bmPicked.includes(n) ? bmPicked.filter(x=> x !== n) : bmPicked.concat(n); }
+    bmPicked.sort(shedSort);
+    renderShedPick();
+    renderShedInputs(bmPicked.slice());
+  });
+  function bmRows(){ return [...BODY.querySelectorAll('#shedInputsContainer .bm-shed-row')]; }
+  function bmFillDates(step){
+    const rows = bmRows(), first = rows[0] && rows[0].querySelector('.shed-date-input').value;
+    if(!first){ showToast(`Set ${rows[0] ? 'Shed ' + rows[0].dataset.shed + "'s" : 'the first'} chicks-in date first.`, true); return; }
+    rows.forEach((r, i)=>{ r.querySelector('.shed-date-input').value = addDaysStr(first, step * i); bmAutoCleanout(r); });
+    refreshBatchForm();
+    showToast(step ? 'Each shed one day after the one before. Check the dates and save.' : 'Every shed has the same chicks-in date.');
+  }
+  $('#bmSameDate').addEventListener('click', ()=> bmFillDates(0));
+  $('#bmStagger').addEventListener('click', ()=> bmFillDates(1));
+  $('#bmSameBirds').addEventListener('click', ()=>{
+    const rows = bmRows(), first = rows[0] && rows[0].querySelector('.shed-birds-input').value;
+    if(!first){ showToast(`Type ${rows[0] ? 'Shed ' + rows[0].dataset.shed + "'s" : 'the first'} birds placed first.`, true); return; }
+    rows.forEach(r=> r.querySelector('.shed-birds-input').value = first);
     refreshBatchForm();
   });
   $('#batchNumberInput').addEventListener('input', (e)=>{
@@ -6518,9 +6581,12 @@
       if(!$('#batchStartInput').value) $('#batchStartInput').value = existing.start;
       if(!$('#batchEndInput').value) $('#batchEndInput').value = existing.end;
       const shedCount = (existing.sheds||[]).length;
-      if(!$('#shedCountInput').value && shedCount){
+      if(!readShedRows().some(sh=> sh.placement) && shedCount){
+        const seed = existing.sheds.map(sh=> ({ ...sh, cleanout: sh.cleanout || existing.end }));
+        bmPicked = seed.map(sh=> String(sh.shed)).sort(shedSort);
         $('#shedCountInput').value = shedCount;
-        renderShedInputs(shedCount, existing.sheds.map(sh=> ({ ...sh, cleanout: sh.cleanout || existing.end })));
+        renderShedPick();
+        renderShedInputs(bmPicked.slice(), seed);
       }
     } else {
       $('#batchModalTitle').textContent = 'Add batch';
@@ -6535,7 +6601,9 @@
     const oldSheds = existing ? (existing.sheds||[]).map(sh=> ({ ...sh })) : null;
     const undoSnap = captureUndo();
     const saved = upsertBatch(st.number, st.start, st.end, st.color);
-    saved.sheds = st.sheds.map(sh=> ({ shed: String(sh.shed), placement: sh.placement, cleanout: sh.cleanout }));
+    saved.sheds = st.sheds.map(sh=>{ const o = { shed: String(sh.shed), placement: sh.placement, cleanout: sh.cleanout }; const n = Math.round(Number(sh.birds)); if(sh.birds !== '' && n > 0) o.birds = n; if(sh.auto) o.auto = true;
+      const was = oldSheds && oldSheds.find(x=> String(x.shed) === o.shed); if(was && was.closed) o.closed = was.closed; return o; });
+    if(st.breed) saved.breed = st.breed; else delete saved.breed;
     if(st.withChecklist) addPrepChecklistToBacklog(`Batch #${st.number}`);
     // Only weigh-ins from today on are added — a past week that was missed stays missed (not re-added as overdue)
     const plan = recheckWeighIns({ full:true, batchNumber: st.number, oldSheds, fromDate: dateKey(new Date()) }, `Batch #${st.number} saved`);
@@ -6543,7 +6611,7 @@
     closeOverlays();
     const checked = saved.sheds.length ? ` — weigh-ins checked${plan.changes ? ': ' + weighSummary(plan) : ', no changes'}` : '';
     if(existing) offerUndo(`Batch #${st.number} updated${checked}`, undoSnap);
-    else showToast(`Batch #${st.number} added${checked}.`);
+    else { showToast(`Batch #${st.number} added${checked}.`); openBatchJobs(saved.number); }
   });
 
   $('#addEventBtn').addEventListener('click', ()=>{
@@ -9003,6 +9071,7 @@
     $('#taskDetailModal').classList.remove('open');
     $('#editTaskModal').classList.remove('open');
     $('#batchModal').classList.remove('open');
+    $('#batchJobsModal').classList.remove('open');
     $('#eventModal').classList.remove('open');
     $('#reportModal').classList.remove('open');
     $('#newReportModal').classList.remove('open');
@@ -9417,20 +9486,20 @@
   // Ross 308 standards cards (2026-10-17)
   Object.assign(GUIDE_TEXT.en, { g_std:'Ross 308 standard · day {n}', g_wt_t:'Target weight', g_wt_u:'per bird', g_wt_gain:'+{g} g a day', g_wt_at:'Day {d}: {kg} kg',
     g_fd_t:'Feed per bird', g_fd_u:'per bird a day', g_fd_sofar:'Eaten so far: {kg} kg', g_fd_next:'Next 7 days · grams per bird',
-    g_wa_t:'Water per bird', g_wa_u:'per bird a day', g_wa_r:'About {r}× the feed — up to double on hot days.', g_wa_sh:'Shed', g_wa_b:'Birds', g_wa_l:'Litres a day', g_wa_all:'All sheds',
-    g_wa_none:'Litres per shed need the number of birds in each shed, which Cluckwise doesn\'t keep.', g_std_note:'Ross 308 as-hatched standard. Your flock can sit a little above or below it.' });
+    g_wa_t:'Water per bird', g_wa_u:'per bird a day', g_wa_r:'About {r}× the feed — up to double on hot days.', g_wa_sh:'Shed', g_wa_b:'Birds placed', g_wa_l:'Litres a day', g_wa_all:'All sheds',
+    g_wa_none:'Add the birds placed in each shed (Settings › Farm & staff › the batch) to see litres per shed.', g_wa_pl:'Worked out from birds placed. Real use is a little lower as birds are lost.', g_std_note:'Ross 308 as-hatched standard. Your flock can sit a little above or below it.' });
   Object.assign(GUIDE_TEXT.es, { g_std:'Estándar Ross 308 · día {n}', g_wt_t:'Peso objetivo', g_wt_u:'por ave', g_wt_gain:'+{g} g al día', g_wt_at:'Día {d}: {kg} kg',
     g_fd_t:'Alimento por ave', g_fd_u:'por ave al día', g_fd_sofar:'Comido hasta hoy: {kg} kg', g_fd_next:'Próximos 7 días · gramos por ave',
-    g_wa_t:'Agua por ave', g_wa_u:'por ave al día', g_wa_r:'Unas {r} veces el alimento — hasta el doble en días calurosos.', g_wa_sh:'Galpón', g_wa_b:'Aves', g_wa_l:'Litros al día', g_wa_all:'Todos',
-    g_wa_none:'Los litros por galpón necesitan el número de aves de cada galpón, que Cluckwise no guarda.', g_std_note:'Estándar Ross 308 mixto. Tu lote puede estar un poco por encima o por debajo.' });
+    g_wa_t:'Agua por ave', g_wa_u:'por ave al día', g_wa_r:'Unas {r} veces el alimento — hasta el doble en días calurosos.', g_wa_sh:'Galpón', g_wa_b:'Aves al inicio', g_wa_l:'Litros al día', g_wa_all:'Todos',
+    g_wa_none:'Anota las aves al inicio de cada galpón (en el lote) para ver los litros por galpón.', g_wa_pl:'Según las aves al inicio. El consumo real es algo menor al perder aves.', g_std_note:'Estándar Ross 308 mixto. Tu lote puede estar un poco por encima o por debajo.' });
   Object.assign(GUIDE_TEXT.tl, { g_std:'Pamantayan ng Ross 308 · araw {n}', g_wt_t:'Target na timbang', g_wt_u:'bawat ibon', g_wt_gain:'+{g} g bawat araw', g_wt_at:'Araw {d}: {kg} kg',
     g_fd_t:'Pakain bawat ibon', g_fd_u:'bawat ibon bawat araw', g_fd_sofar:'Nakain na: {kg} kg', g_fd_next:'Susunod na 7 araw · gramo bawat ibon',
-    g_wa_t:'Tubig bawat ibon', g_wa_u:'bawat ibon bawat araw', g_wa_r:'Mga {r} beses ng pakain — hanggang doble kapag mainit.', g_wa_sh:'Kulungan', g_wa_b:'Ibon', g_wa_l:'Litro bawat araw', g_wa_all:'Lahat',
-    g_wa_none:'Kailangan ng litro bawat kulungan ang bilang ng ibon sa bawat kulungan, na hindi itinatago ng Cluckwise.', g_std_note:'Pamantayan ng Ross 308 (halo). Puwedeng bahagyang mas mataas o mababa ang inyong ibon.' });
+    g_wa_t:'Tubig bawat ibon', g_wa_u:'bawat ibon bawat araw', g_wa_r:'Mga {r} beses ng pakain — hanggang doble kapag mainit.', g_wa_sh:'Kulungan', g_wa_b:'Ibong inilagay', g_wa_l:'Litro bawat araw', g_wa_all:'Lahat',
+    g_wa_none:'Ilagay ang bilang ng ibong inilagay sa bawat kulungan (sa batch) para makita ang litro bawat kulungan.', g_wa_pl:'Batay sa ibong inilagay. Medyo mas mababa ang totoo habang may namamatay.', g_std_note:'Pamantayan ng Ross 308 (halo). Puwedeng bahagyang mas mataas o mababa ang inyong ibon.' });
   Object.assign(GUIDE_TEXT.id, { g_std:'Standar Ross 308 · hari {n}', g_wt_t:'Target bobot', g_wt_u:'per ekor', g_wt_gain:'+{g} g per hari', g_wt_at:'Hari {d}: {kg} kg',
     g_fd_t:'Pakan per ekor', g_fd_u:'per ekor per hari', g_fd_sofar:'Sudah dimakan: {kg} kg', g_fd_next:'7 hari ke depan · gram per ekor',
-    g_wa_t:'Air per ekor', g_wa_u:'per ekor per hari', g_wa_r:'Sekitar {r}× pakan — bisa dua kali lipat saat panas.', g_wa_sh:'Kandang', g_wa_b:'Ayam', g_wa_l:'Liter per hari', g_wa_all:'Semua',
-    g_wa_none:'Liter per kandang memerlukan jumlah ayam di setiap kandang, yang tidak disimpan Cluckwise.', g_std_note:'Standar Ross 308 campuran. Ayam Anda bisa sedikit di atas atau di bawahnya.' });
+    g_wa_t:'Air per ekor', g_wa_u:'per ekor per hari', g_wa_r:'Sekitar {r}× pakan — bisa dua kali lipat saat panas.', g_wa_sh:'Kandang', g_wa_b:'Ayam masuk', g_wa_l:'Liter per hari', g_wa_all:'Semua',
+    g_wa_none:'Isi jumlah ayam masuk di setiap kandang (di batch) untuk melihat liter per kandang.', g_wa_pl:'Dari jumlah ayam masuk. Pemakaian nyata sedikit lebih rendah karena ada yang mati.', g_std_note:'Standar Ross 308 campuran. Ayam Anda bisa sedikit di atas atau di bawahnya.' });
   function guideT(lang, key, vars){
     const s = (GUIDE_TEXT[lang] && GUIDE_TEXT[lang][key]) || GUIDE_TEXT.en[key] || key;
     return Object.keys(vars || {}).reduce((str, k)=> str.split('{' + k + '}').join(vars[k]), s);
@@ -9592,7 +9661,7 @@
     const tr = rows.map(s=>{ const l = s.age > 0 ? s.birds * guideWaterMl(s.age) / 1000 : 0; tot += l;
       return `<tr><td>${guideEsc(s.name)}</td><td>${n(s.birds)}</td><td>${l ? n(l) : '—'}</td></tr>`; }).join('');
     const table = rows.length
-      ? `<table class="g-tbl"><thead><tr><th>${guideEsc(T('g_wa_sh'))}</th><th>${guideEsc(T('g_wa_b'))}</th><th>${guideEsc(T('g_wa_l'))}</th></tr></thead><tbody>${tr}</tbody>${rows.length > 1 ? `<tfoot><tr><td>${guideEsc(T('g_wa_all'))}</td><td>${n(rows.reduce((a, s)=> a + s.birds, 0))}</td><td>${n(tot)}</td></tr></tfoot>` : ''}</table>`
+      ? `<table class="g-tbl"><thead><tr><th>${guideEsc(T('g_wa_sh'))}</th><th>${guideEsc(T('g_wa_b'))}</th><th>${guideEsc(T('g_wa_l'))}</th></tr></thead><tbody>${tr}</tbody>${rows.length > 1 ? `<tfoot><tr><td>${guideEsc(T('g_wa_all'))}</td><td>${n(rows.reduce((a, s)=> a + s.birds, 0))}</td><td>${n(tot)}</td></tr></tfoot>` : ''}</table><p class="g-hint g-hint-in">${guideEsc(T('g_wa_pl'))}</p>`
       : `<p class="g-hint g-hint-in">${guideEsc(T('g_wa_none'))}</p>`;
     return `<div class="g-sec">${guideEsc(T('g_std', { n: age }))}</div>
     <div class="g-std">
@@ -9649,11 +9718,10 @@
   // Sheds of a running batch for the water table: birds now (when a batch has them) and each
   // shed's age on the guide day (sheds placed on different days keep their own age).
   function guideSheds(b, gAge){
-    if(!b || !b.birdsNow || !b.birdsNow.perShed) return [];
+    if(!b) return [];
     const td = dateKey(new Date()), days = (a, z)=> Math.round((toDateObj(z) - toDateObj(a)) / 86400000), bAge = days(b.start, td);
     return (b.sheds || []).filter(sh=> sh.placement && td <= (sh.cleanout || b.end)).map(sh=>{
-      const m = String(sh.shed).match(/\d+/), n = m ? b.birdsNow.perShed[String(Number(m[0]))] : null;
-      return { name: String(sh.shed), birds: Number(n) || 0, age: gAge + days(sh.placement, td) - bAge };
+      return { name: String(sh.shed), birds: Number(sh.birds) || 0, age: gAge + days(sh.placement, td) - bAge };   // birds placed
     }).filter(s=> s.birds > 0).sort((x, y)=> x.name.localeCompare(y.name, undefined, { numeric:true }));
   }
 
@@ -10134,6 +10202,111 @@
     closeOverlays();
     showToast(count>0 ? `Task updated — ${count} more occurrence(s) added.` : (applyToSeries ? 'Task updated — applied to future occurrences too.' : 'Task updated.'));
   });
+  // ==================== BATCH JOBS (2026-12-03) ====================
+  // After a new batch is saved (or Batch jobs… on an existing one), the farm's common repeat jobs are offered.
+  // Nothing goes into the planner until the manager ticks them and taps Add jobs. Each job repeats from its
+  // bird-age day until the batch ends, and follows the batch when its clean-out moves (rep:{batch, age}).
+  // The common one-off jobs can be added to Frequent tasks the same way.
+  const BATCH_JOBS = [
+    { k:'morts',    name:'Dead birds / mortality',     icon:'🐔', rule:'daily',  age:0,  on:true,  hint:'Pick up and record dead birds in every shed' },
+    { k:'readings', name:'Record shed readings',        icon:'📋', rule:'daily',  age:0,  on:true,  hint:'Controller, temperature and water readings' },
+    { k:'water',    name:'Water meter reading',         icon:'💧', rule:'weekly', age:0,  on:true,  hint:'Read the water meters' },
+    { k:'feed',     name:'Order feed',                  icon:'🌾', rule:'weekly', age:0,  on:true,  hint:'Check the silos and order the next load' },
+    { k:'vehicles', name:'Pre-check vehicles',          icon:'🚜', rule:'weekly', age:0,  on:false, hint:'Tractors, bikes and the farm ute' },
+    { k:'roster',   name:'Staff roster for next week',  icon:'🗓️', rule:'weekly', age:0,  on:false, hint:'Who works which day next week' },
+    { k:'range',    name:'Range and chase birds',       icon:'🐓', rule:'daily',  age:21, on:false, hint:'Free-range farms: open the pop doors and walk the range' },
+  ];
+  const COMMON_QUICK = [
+    ['Refresh footbaths','🧹'], ['Check rat bait stations','🐀'], ['Check pop doors','🚪'], ['Mow range area','🌿'],
+    ['Cut grass near fences','🌿'], ['Whipper snip','🌿'], ['Spray weeds','🌿'], ['Hoe the sheds','🧹'],
+    ['Prepare shed for litter','🧺'], ['Check maintenance for today','🔧'],
+  ];
+  const BJ_RULES = { daily:'Every day', weekdays:'Every weekday', every2days:'Every 2 days', weekly:'Every week', biweekly:'Every 2 weeks' };
+  let bjBatch = null, bjRows = [];
+  function bjExisting(b, name){ const n = name.trim().toLowerCase(); return tasks.some(t=> t.rep && String(t.rep.batch) === String(b.number) && (t.name || '').trim().toLowerCase() === n); }
+  function bjQuickHave(name){ const n = name.toLowerCase(); return frequentTemplates.some(f=> (f.name || '').trim().toLowerCase() === n); }
+  function openBatchJobs(number){
+    const b = batches.find(x=> String(x.number) === String(number)); if(!b) return;
+    closeOverlays();
+    bjBatch = b.number;
+    bjRows = BATCH_JOBS.map(j=> Object.assign({}, j, { have: bjExisting(b, j.name), who: '' })).map(j=> Object.assign(j, { on: j.on && !j.have }));
+    bjRows.quick = COMMON_QUICK.map(([name, icon])=> ({ name, icon, have: bjQuickHave(name), on: !bjQuickHave(name) }));
+    renderBatchJobs();
+    openDrawer('#batchJobsModal');
+  }
+  function bjFirstDate(b, age){ const d = addDaysStr(b.start, age), td = dateKey(new Date()); return d < td ? td : d; }
+  function renderBatchJobs(){
+    const b = batches.find(x=> x.number === bjBatch); if(!b) return;
+    const end = repBatchEnd(b), people = knownPeople();
+    const weighs = tasks.filter(t=> t.source === 'auto-weight' && t.batchNumber === b.number && t.status !== 'done').length;
+    $('#bjSub').textContent = `Batch #${b.number} · ${formatShort(b.start)} – ${formatShort(end || b.end)}`;
+    const row = (j, i)=>{
+      const id = 'bj' + i, first = bjFirstDate(b, j.age);
+      const over = end && first > end;
+      return `<div class="bj-row${j.on ? ' on' : ''}${j.have ? ' have' : ''}">
+        <label class="bj-tick" for="${id}"><input type="checkbox" id="${id}" data-bj-on="${i}"${j.on ? ' checked' : ''}${j.have || over ? ' disabled' : ''} title="${j.have ? 'Already in the planner for this batch' : 'Add this job'}"><span class="bj-ic" aria-hidden="true">${j.icon}</span>
+          <span class="bj-txt"><input type="text" class="bj-name" data-bj-name="${i}" value="${escapeHtmlAttr(j.name)}" maxlength="80" aria-label="Job name" title="The job's name — change it to suit your farm"${j.have ? ' disabled' : ''}><span class="bj-hint">${j.have ? 'Already added for this batch' : over ? 'Starts after the batch ends' : escapeHtml(j.hint)}</span></span></label>
+        <div class="bj-opts">
+          <select data-bj-rule="${i}" aria-label="How often" title="How often the job repeats"${j.have ? ' disabled' : ''}>${Object.keys(BJ_RULES).map(r=> `<option value="${r}"${r === j.rule ? ' selected' : ''}>${BJ_RULES[r]}</option>`).join('')}</select>
+          <label class="bj-age" title="The bird age the job starts on (day 0 = chicks-in)">from day <input type="number" min="0" max="80" data-bj-age="${i}" value="${j.age}"${j.have ? ' disabled' : ''} aria-label="Starts on bird age"></label>
+          <select data-bj-who="${i}" aria-label="Who does it" title="Who does this job"${j.have ? ' disabled' : ''}><option value="">Anyone</option>${people.map(p=> `<option value="${escapeHtmlAttr(p)}"${p === j.who ? ' selected' : ''}>${escapeHtml(p)}</option>`).join('')}</select>
+        </div>
+      </div>`;
+    };
+    const q = bjRows.quick;
+    $('#bjBody').innerHTML = `
+      <div class="bj-weigh"><span class="bj-ic" aria-hidden="true">⚖️</span><div><b>Weigh-ins</b> are already in the planner: every 7 days for each shed until its clean-out${weighs ? ` (${weighs} to come)` : ''}.</div></div>
+      <div class="bm-sec">Repeat jobs for this batch</div>
+      <p class="bj-note">Each job repeats from its start day until the batch's last clean-out (${end ? formatShort(end) : '—'}), and follows the batch if its dates change. Untick what your farm doesn't do.</p>
+      <div class="bj-list">${bjRows.map(row).join('')}</div>
+      <div class="bm-sec">Ready-made one-off jobs</div>
+      <p class="bj-note">Added to <b>Frequent tasks</b>, so you can drop them onto any day.</p>
+      <div class="bj-quick">${q.map((x, i)=> `<button type="button" class="bj-chip${x.on ? ' on' : ''}" data-bj-quick="${i}"${x.have ? ' disabled title="Already in your frequent tasks"' : ` aria-pressed="${x.on}" title="${x.on ? 'Leave out' : 'Add to Frequent tasks'}"`}><span aria-hidden="true">${x.icon}</span>${escapeHtml(x.name)}${x.have ? ' ✓' : ''}</button>`).join('')}</div>`;
+    bjCount();
+  }
+  function bjCount(){
+    const n = bjRows.filter(j=> j.on && !j.have).length, q = bjRows.quick.filter(x=> x.on && !x.have).length;
+    $('#bjCount').textContent = n || q ? [n ? `${n} repeat job${n === 1 ? '' : 's'}` : '', q ? `${q} one-off job${q === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') : 'Nothing ticked';
+    $('#bjAdd').disabled = !n && !q;
+    $('#bjAdd').textContent = n || q ? 'Add jobs' : 'Add jobs';
+  }
+  $('#bjBody').addEventListener('change', e=>{
+    const t = e.target, d = t.dataset;
+    if(d.bjOn != null){ bjRows[+d.bjOn].on = t.checked; t.closest('.bj-row').classList.toggle('on', t.checked); }
+    else if(d.bjRule != null) bjRows[+d.bjRule].rule = t.value;
+    else if(d.bjWho != null) bjRows[+d.bjWho].who = t.value;
+    else if(d.bjAge != null){ const n = parseInt(t.value, 10); bjRows[+d.bjAge].age = n >= 0 && n <= 80 ? n : 0; renderBatchJobs(); return; }
+    bjCount();
+  });
+  $('#bjBody').addEventListener('input', e=>{ const d = e.target.dataset; if(d.bjName != null) bjRows[+d.bjName].name = e.target.value; });
+  $('#bjBody').addEventListener('click', e=>{
+    const c = e.target.closest('[data-bj-quick]'); if(!c || c.disabled) return;
+    const x = bjRows.quick[+c.dataset.bjQuick]; x.on = !x.on; c.classList.toggle('on', x.on); c.setAttribute('aria-pressed', x.on); c.title = x.on ? 'Leave out' : 'Add to Frequent tasks'; bjCount();
+  });
+  $('#bjAdd').addEventListener('click', ()=>{
+    const b = batches.find(x=> x.number === bjBatch); if(!b) return;
+    const end = repBatchEnd(b), undoSnap = captureUndo();
+    let jobs = 0, days = 0, quick = 0;
+    bjRows.filter(j=> j.on && !j.have).forEach(j=>{
+      const name = String(j.name || '').trim().replace(/\s+/g, ' ').slice(0, 80); if(!name || bjExisting(b, name)) return;
+      const first = bjFirstDate(b, j.age); if(!end || first > end) return;
+      const meta = { notes: j.hint };
+      if(j.who) meta.assignees = [j.who];
+      const t = addTask(name, j.icon, first, meta);
+      const age = Math.round((toDateObj(first) - toDateObj(b.start)) / 86400000);
+      days += 1 + generateRecurrence(t, j.rule, end, { batch: b.number, age });
+      if(!t.rep) t.rep = { batch: b.number, age, rule: j.rule, to: end };
+      jobs++;
+    });
+    bjRows.quick.filter(x=> x.on && !x.have).forEach(x=>{ if(bjQuickHave(x.name)) return; frequentTemplates.push({ id: uid(), name: x.name, icon: x.icon }); quick++; });
+    if(!jobs && !quick){ closeOverlays(); return; }
+    addHistory('Batch jobs', `Batch #${b.number}: ${jobs} repeat job${jobs === 1 ? '' : 's'} (${days} days)${quick ? `, ${quick} one-off job${quick === 1 ? '' : 's'} in Frequent tasks` : ''}`);
+    persist(); renderAll(); closeOverlays();
+    offerUndo(`Added ${[jobs ? `${jobs} repeat job${jobs === 1 ? '' : 's'} (${days} days)` : '', quick ? `${quick} one-off job${quick === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ')} for batch #${b.number}`, undoSnap);
+  });
+  $('#bjSkip').addEventListener('click', ()=>{ closeOverlays(); showToast('No jobs added. Open them later from the batch: Batch jobs…'); });
+  $('#closeBatchJobs').addEventListener('click', closeOverlays);
+  $('#batchJobsOpenBtn').addEventListener('click', ()=>{ if(batchModalEditing) openBatchJobs(batchModalEditing); });
   $('#recreateWeighBtn').addEventListener('click', ()=>{ if(batchModalEditing){ const n = batchModalEditing; closeOverlays(); recreateWeighIns(n); } });
   $('#closeBatchModal').addEventListener('click', closeOverlays);
   $('#batchCancelBtn').addEventListener('click', closeOverlays);
@@ -10591,12 +10764,13 @@
 
   // ── Farm & staff ──
   const cfShared = ()=> !!(ghPath && window.CWFarms && CWFarms.isShared(ghPath.replace(/\.json$/, '')));
-  function cfDraft(){ return { name: $('#cfFarmName').value.trim().replace(/\s+/g, ' '), manager: $('#cfManager').value.trim().replace(/\s+/g, ' ') }; }
-  function cfDirty(){ const d = cfDraft(); return d.name !== farmLabel() || d.manager !== managerName(); }
+  function cfDraft(){ return { name: $('#cfFarmName').value.trim().replace(/\s+/g, ' '), manager: $('#cfManager').value.trim().replace(/\s+/g, ' '), cleanDays: parseInt($('#cfCleanDays').value, 10) || 0 }; }
+  function cfDirty(){ const d = cfDraft(); return d.name !== farmLabel() || d.manager !== managerName() || d.cleanDays !== cleanoutDays(); }
   function cfSaveBar(){ $('#cfSaveRow').hidden = !cfDirty(); }
   function cfRender(){
     if(document.activeElement !== $('#cfFarmName')) $('#cfFarmName').value = farmLabel();
     if(document.activeElement !== $('#cfManager')) $('#cfManager').value = managerName();
+    if(document.activeElement !== $('#cfCleanDays')) $('#cfCleanDays').value = cleanoutDays();
     $('#cfFarmNameHint').textContent = cfShared() ? 'Shown at the top of the app. Your crew sign in with the farm name you shared: ' + ghFarmName + '.' : 'Shown at the top of the app.';
     cfSaveBar();
     const staff = Array.isArray(settings.staff) ? settings.staff : [];
@@ -10611,13 +10785,15 @@
     $('#cfFarmList').innerHTML = farms.map(f=> `<div class="st-row cf-farm${f.slug === cur ? ' on' : ''}"><div class="st-row-text"><span class="st-label">${escapeHtml(f.name)}</span><span class="st-hint">${f.shared ? 'Shared' : 'This device only'}${f.slug === cur ? ' · open now' : ''}</span></div>${f.slug === cur ? '<span class="st-badge on">Open</span>' : `<button type="button" class="st-btn" data-cf-open="${escapeHtmlAttr(f.slug)}">Open</button>`}</div>`).join('');
     $('#cfRemoveHint').textContent = cfShared() ? 'The farm stays shared on the server; only this device forgets it. You can join it again with the manager password.' : 'Everything this farm has on this device is deleted. Download a backup first if you want to keep it.';
   }
-  ['cfFarmName','cfManager'].forEach(id=> $('#' + id).addEventListener('input', cfSaveBar));
-  $('#cfDiscard').addEventListener('click', ()=>{ $('#cfFarmName').value = farmLabel(); $('#cfManager').value = managerName(); cfSaveBar(); showToast('Changes discarded.'); });
+  ['cfFarmName','cfManager','cfCleanDays'].forEach(id=> $('#' + id).addEventListener('input', cfSaveBar));
+  $('#cfDiscard').addEventListener('click', ()=>{ $('#cfFarmName').value = farmLabel(); $('#cfManager').value = managerName(); $('#cfCleanDays').value = cleanoutDays(); cfSaveBar(); showToast('Changes discarded.'); });
   $('#cfSave').addEventListener('click', ()=>{
     const d = cfDraft();
     if(!d.name){ showToast('Type a farm name.', true); $('#cfFarmName').focus(); return; }
     if(d.name !== farmLabel() && window.CWFarms){ CWFarms.rename(ghPath.replace(/\.json$/, ''), d.name); renderFarmName(); }
+    if(d.cleanDays < 20 || d.cleanDays > 120){ showToast('Clean-out after: between 20 and 120 days.', true); $('#cfCleanDays').focus(); return; }
     if(d.manager !== managerName()){ settings.manager = d.manager; persist(); }
+    if(d.cleanDays !== cleanoutDays()){ settings.cleanoutDays = d.cleanDays; persist(); }
     addHistory('Farm', 'Farm details saved'); cfRender(); csRenderWho(); showToast('Saved.');
   });
   function cfAddStaff(){

@@ -417,7 +417,7 @@
     const icon = (isDay === 0 && (kind === 'clear' || kind === 'mostlyClear')) ? '🌙' : WX_ICONS[kind];
     return [icon, t('wx_' + kind)];
   }
-  const APP_VERSION = '2026.09.25-c1';
+  const APP_VERSION = '1.1.0';
   const WX_TTL = 30 * 60 * 1000;
   let weatherData = null;
   let weatherFetchInFlight = false;
@@ -2382,9 +2382,8 @@
     window.scrollTo(0, 0);
   }
   function batchDayLeft(b, todayKey){ return Math.max(0, Math.round((toDateObj(b.end) - toDateObj(todayKey)) / 86400000)); }
-  // ---------- Batch page: per shed — age, birds now, clean-out. Nothing else. ----------
-  // Workers never read the the old app (feed) file. The manager's CluckWise copies just the
-  // birds now per shed onto the batch (b.birdsNow), and that is all this page shows.
+  // ---------- Batch page: per shed — age, birds placed, clean-out. Nothing else. ----------
+  // Birds placed come from the manager's batch (sheds[].birds). Cluckwise doesn't count losses.
   try{ CWStore.keys().filter(k=> k.startsWith('crew-pw-')).forEach(k=> CWStore.removeItem(k)); }catch(e){}
   const fmtInt = n => Math.round(n).toLocaleString();
   let viewerBatchSel = null;
@@ -2416,8 +2415,7 @@
       wrap.appendChild(el);
       return;
     }
-    const birds = b.birdsNow && b.birdsNow.perShed ? b.birdsNow : null;
-    const shedBirds = sh=>{ const m = String(sh.shed).match(/\d+/); const v = birds && m ? birds.perShed[String(Number(m[0]))] : null; return v == null ? null : v; };
+    const shedBirds = sh=> Number(sh.birds) > 0 ? Number(sh.birds) : null;
     const sheds = (b.sheds || []).filter(sh=> sh.placement).slice().sort((x,y)=> String(x.shed).localeCompare(String(y.shed), undefined, { numeric:true }));
     // Batch line: number and day — one compact strip, no big block
     const head = document.createElement('div'); head.className = 'bp-head';
@@ -2429,7 +2427,7 @@
     if(!sheds.length){ const n = document.createElement('div'); n.className = 'bp-note'; n.textContent = t('bpNoBirds'); wrap.appendChild(n); return; }
     const tbl = document.createElement('div'); tbl.className = 'bp-table';
     tbl.innerHTML = `<div class="bp-tr bp-th"><span></span><span></span><span></span><span></span></div>`;
-    const th = tbl.querySelectorAll('.bp-th span'); th[0].textContent = t('bpShed'); th[1].textContent = t('bpAge'); th[2].textContent = t('bpBirds'); th[3].textContent = t('bpCleanout');
+    const th = tbl.querySelectorAll('.bp-th span'); th[0].textContent = t('bpShed'); th[1].textContent = t('bpAge'); th[2].textContent = t('bpBirdsTotal'); th[3].textContent = t('bpCleanout');
     let total = 0, anyBirds = false;
     sheds.forEach(sh=>{
       const co = sh.cleanout || b.end;
@@ -2454,7 +2452,6 @@
       tbl.appendChild(row);
     }
     wrap.appendChild(tbl);
-    if(anyBirds && birds.at && birds.at < todayKey){ const n = document.createElement('div'); n.className = 'bp-foot'; n.textContent = `${t('bpBirdsNow')} · ${t('bpUpdated').replace('{d}', formatShort(birds.at))}`; wrap.appendChild(n); }
   }
   // ---------- Farm guide (shared by CluckWise and the Viewer) ----------
   // Starting values follow general Ross 308 broiler guidance; the manager can edit
@@ -2545,20 +2542,20 @@
   // Ross 308 standards cards (2026-10-17)
   Object.assign(GUIDE_TEXT.en, { g_std:'Ross 308 standard · day {n}', g_wt_t:'Target weight', g_wt_u:'per bird', g_wt_gain:'+{g} g a day', g_wt_at:'Day {d}: {kg} kg',
     g_fd_t:'Feed per bird', g_fd_u:'per bird a day', g_fd_sofar:'Eaten so far: {kg} kg', g_fd_next:'Next 7 days · grams per bird',
-    g_wa_t:'Water per bird', g_wa_u:'per bird a day', g_wa_r:'About {r}× the feed — up to double on hot days.', g_wa_sh:'Shed', g_wa_b:'Birds', g_wa_l:'Litres a day', g_wa_all:'All sheds',
-    g_wa_none:'Litres per shed need the number of birds in each shed, which Cluckwise doesn\'t keep.', g_std_note:'Ross 308 as-hatched standard. Your flock can sit a little above or below it.' });
+    g_wa_t:'Water per bird', g_wa_u:'per bird a day', g_wa_r:'About {r}× the feed — up to double on hot days.', g_wa_sh:'Shed', g_wa_b:'Birds placed', g_wa_l:'Litres a day', g_wa_all:'All sheds',
+    g_wa_none:'Add the birds placed in each shed (Settings › Farm & staff › the batch) to see litres per shed.', g_wa_pl:'Worked out from birds placed. Real use is a little lower as birds are lost.', g_std_note:'Ross 308 as-hatched standard. Your flock can sit a little above or below it.' });
   Object.assign(GUIDE_TEXT.es, { g_std:'Estándar Ross 308 · día {n}', g_wt_t:'Peso objetivo', g_wt_u:'por ave', g_wt_gain:'+{g} g al día', g_wt_at:'Día {d}: {kg} kg',
     g_fd_t:'Alimento por ave', g_fd_u:'por ave al día', g_fd_sofar:'Comido hasta hoy: {kg} kg', g_fd_next:'Próximos 7 días · gramos por ave',
-    g_wa_t:'Agua por ave', g_wa_u:'por ave al día', g_wa_r:'Unas {r} veces el alimento — hasta el doble en días calurosos.', g_wa_sh:'Galpón', g_wa_b:'Aves', g_wa_l:'Litros al día', g_wa_all:'Todos',
-    g_wa_none:'Los litros por galpón necesitan el número de aves de cada galpón, que Cluckwise no guarda.', g_std_note:'Estándar Ross 308 mixto. Tu lote puede estar un poco por encima o por debajo.' });
+    g_wa_t:'Agua por ave', g_wa_u:'por ave al día', g_wa_r:'Unas {r} veces el alimento — hasta el doble en días calurosos.', g_wa_sh:'Galpón', g_wa_b:'Aves al inicio', g_wa_l:'Litros al día', g_wa_all:'Todos',
+    g_wa_none:'Anota las aves al inicio de cada galpón (en el lote) para ver los litros por galpón.', g_wa_pl:'Según las aves al inicio. El consumo real es algo menor al perder aves.', g_std_note:'Estándar Ross 308 mixto. Tu lote puede estar un poco por encima o por debajo.' });
   Object.assign(GUIDE_TEXT.tl, { g_std:'Pamantayan ng Ross 308 · araw {n}', g_wt_t:'Target na timbang', g_wt_u:'bawat ibon', g_wt_gain:'+{g} g bawat araw', g_wt_at:'Araw {d}: {kg} kg',
     g_fd_t:'Pakain bawat ibon', g_fd_u:'bawat ibon bawat araw', g_fd_sofar:'Nakain na: {kg} kg', g_fd_next:'Susunod na 7 araw · gramo bawat ibon',
-    g_wa_t:'Tubig bawat ibon', g_wa_u:'bawat ibon bawat araw', g_wa_r:'Mga {r} beses ng pakain — hanggang doble kapag mainit.', g_wa_sh:'Kulungan', g_wa_b:'Ibon', g_wa_l:'Litro bawat araw', g_wa_all:'Lahat',
-    g_wa_none:'Kailangan ng litro bawat kulungan ang bilang ng ibon sa bawat kulungan, na hindi itinatago ng Cluckwise.', g_std_note:'Pamantayan ng Ross 308 (halo). Puwedeng bahagyang mas mataas o mababa ang inyong ibon.' });
+    g_wa_t:'Tubig bawat ibon', g_wa_u:'bawat ibon bawat araw', g_wa_r:'Mga {r} beses ng pakain — hanggang doble kapag mainit.', g_wa_sh:'Kulungan', g_wa_b:'Ibong inilagay', g_wa_l:'Litro bawat araw', g_wa_all:'Lahat',
+    g_wa_none:'Ilagay ang bilang ng ibong inilagay sa bawat kulungan (sa batch) para makita ang litro bawat kulungan.', g_wa_pl:'Batay sa ibong inilagay. Medyo mas mababa ang totoo habang may namamatay.', g_std_note:'Pamantayan ng Ross 308 (halo). Puwedeng bahagyang mas mataas o mababa ang inyong ibon.' });
   Object.assign(GUIDE_TEXT.id, { g_std:'Standar Ross 308 · hari {n}', g_wt_t:'Target bobot', g_wt_u:'per ekor', g_wt_gain:'+{g} g per hari', g_wt_at:'Hari {d}: {kg} kg',
     g_fd_t:'Pakan per ekor', g_fd_u:'per ekor per hari', g_fd_sofar:'Sudah dimakan: {kg} kg', g_fd_next:'7 hari ke depan · gram per ekor',
-    g_wa_t:'Air per ekor', g_wa_u:'per ekor per hari', g_wa_r:'Sekitar {r}× pakan — bisa dua kali lipat saat panas.', g_wa_sh:'Kandang', g_wa_b:'Ayam', g_wa_l:'Liter per hari', g_wa_all:'Semua',
-    g_wa_none:'Liter per kandang memerlukan jumlah ayam di setiap kandang, yang tidak disimpan Cluckwise.', g_std_note:'Standar Ross 308 campuran. Ayam Anda bisa sedikit di atas atau di bawahnya.' });
+    g_wa_t:'Air per ekor', g_wa_u:'per ekor per hari', g_wa_r:'Sekitar {r}× pakan — bisa dua kali lipat saat panas.', g_wa_sh:'Kandang', g_wa_b:'Ayam masuk', g_wa_l:'Liter per hari', g_wa_all:'Semua',
+    g_wa_none:'Isi jumlah ayam masuk di setiap kandang (di batch) untuk melihat liter per kandang.', g_wa_pl:'Dari jumlah ayam masuk. Pemakaian nyata sedikit lebih rendah karena ada yang mati.', g_std_note:'Standar Ross 308 campuran. Ayam Anda bisa sedikit di atas atau di bawahnya.' });
   function guideT(lang, key, vars){
     const s = (GUIDE_TEXT[lang] && GUIDE_TEXT[lang][key]) || GUIDE_TEXT.en[key] || key;
     return Object.keys(vars || {}).reduce((str, k)=> str.split('{' + k + '}').join(vars[k]), s);
@@ -2720,7 +2717,7 @@
     const tr = rows.map(s=>{ const l = s.age > 0 ? s.birds * guideWaterMl(s.age) / 1000 : 0; tot += l;
       return `<tr><td>${guideEsc(s.name)}</td><td>${n(s.birds)}</td><td>${l ? n(l) : '—'}</td></tr>`; }).join('');
     const table = rows.length
-      ? `<table class="g-tbl"><thead><tr><th>${guideEsc(T('g_wa_sh'))}</th><th>${guideEsc(T('g_wa_b'))}</th><th>${guideEsc(T('g_wa_l'))}</th></tr></thead><tbody>${tr}</tbody>${rows.length > 1 ? `<tfoot><tr><td>${guideEsc(T('g_wa_all'))}</td><td>${n(rows.reduce((a, s)=> a + s.birds, 0))}</td><td>${n(tot)}</td></tr></tfoot>` : ''}</table>`
+      ? `<table class="g-tbl"><thead><tr><th>${guideEsc(T('g_wa_sh'))}</th><th>${guideEsc(T('g_wa_b'))}</th><th>${guideEsc(T('g_wa_l'))}</th></tr></thead><tbody>${tr}</tbody>${rows.length > 1 ? `<tfoot><tr><td>${guideEsc(T('g_wa_all'))}</td><td>${n(rows.reduce((a, s)=> a + s.birds, 0))}</td><td>${n(tot)}</td></tr></tfoot>` : ''}</table><p class="g-hint g-hint-in">${guideEsc(T('g_wa_pl'))}</p>`
       : `<p class="g-hint g-hint-in">${guideEsc(T('g_wa_none'))}</p>`;
     return `<div class="g-sec">${guideEsc(T('g_std', { n: age }))}</div>
     <div class="g-std">
@@ -2777,11 +2774,10 @@
   // Sheds of a running batch for the water table: birds now (copied from the old app) and each
   // shed's age on the guide day (sheds placed on different days keep their own age).
   function guideSheds(b, gAge){
-    if(!b || !b.birdsNow || !b.birdsNow.perShed) return [];
+    if(!b) return [];
     const td = dateKey(new Date()), days = (a, z)=> Math.round((toDateObj(z) - toDateObj(a)) / 86400000), bAge = days(b.start, td);
     return (b.sheds || []).filter(sh=> sh.placement && td <= (sh.cleanout || b.end)).map(sh=>{
-      const m = String(sh.shed).match(/\d+/), n = m ? b.birdsNow.perShed[String(Number(m[0]))] : null;
-      return { name: String(sh.shed), birds: Number(n) || 0, age: gAge + days(sh.placement, td) - bAge };
+      return { name: String(sh.shed), birds: Number(sh.birds) || 0, age: gAge + days(sh.placement, td) - bAge };   // birds placed
     }).filter(s=> s.birds > 0).sort((x, y)=> x.name.localeCompare(y.name, undefined, { numeric:true }));
   }
 

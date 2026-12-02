@@ -6,7 +6,7 @@
     "libs": "mkdir -p lib && curl -s -o lib/Sortable.min.js https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js && curl -s -o lib/jspdf.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js && curl -s -o lib/bootstrap.min.css https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/css/bootstrap.min.css",
     "web": "cd ../.. && python3 -m http.server 18768 --bind 127.0.0.1",
     "sync": "node sync-server.mjs",
-    "test": "node first-run.test.js && node screens.test.js && node shared-farm.test.js"
+    "test": "node first-run.test.js && node screens.test.js && node shared-farm.test.js && node batch-setup.test.js"
   },
   "devDependencies": { "puppeteer-core": "^23.0.0" }
 }
