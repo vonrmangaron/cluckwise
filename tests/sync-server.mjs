@@ -33,6 +33,7 @@ globalThis.fetch = async (u, init) => {
 };
 const env = { GITHUB_TOKEN: 'test', REPO: 'test/cluckwise-data', KEYS: kv(), PHOTOS: kv() };
 http.createServer(async (req, res) => {
+  if (req.url === '/__reset') { repo.clear(); env.KEYS.m.clear(); env.PHOTOS.m.clear(); res.writeHead(200, { 'Access-Control-Allow-Origin': '*' }); res.end('ok'); return; }
   if (req.url === '/__repo') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify([...repo.entries()].map(([p, f]) => ({ path: p, data: JSON.parse(Buffer.from(f.content, 'base64').toString()) })))); return; }
   if (req.url === '/__kv') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ keys: [...env.KEYS.m.keys()], photos: [...env.PHOTOS.m.keys()] })); return; }
   const chunks = []; for await (const c of req) chunks.push(c);

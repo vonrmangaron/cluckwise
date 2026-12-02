@@ -5140,3 +5140,31 @@ body.theme-dark .sh-err{ color:#FF8A6B !important; }
   .bw-warn{ margin:0; padding:10px 12px; border-radius:10px; background:var(--primary-soft); border:1px solid var(--primary); color:var(--ink); font-size:13px; line-height:1.45; }
   .bw-warn[hidden]{ display:none; }
   .bw-warn b{ color:var(--primary-dark); }
+
+  /* Red floating alert: sheds with no chicks-in date (bottom middle; above the phone's bottom bar) */
+  .cw-batch-alert{ position:fixed; left:50%; bottom:24px; transform:translateX(-50%); z-index:45; display:flex; align-items:center; gap:10px; max-width:min(560px, calc(100vw - 32px));
+    padding:10px 12px 10px 14px; border:none; border-radius:12px; background:#C62828; color:#fff; box-shadow:0 8px 24px rgba(198,40,40,.35), 0 2px 6px rgba(0,0,0,.18); cursor:pointer; text-align:left; font:600 13.5px 'Inter',sans-serif; animation:cbaIn .3s ease both; }
+  .cw-batch-alert[hidden]{ display:none; }
+  .cw-batch-alert:hover{ background:#B71C1C; }
+  .cw-batch-alert:focus-visible{ outline:3px solid #FFD54F; outline-offset:2px; }
+  .cw-batch-alert svg{ flex-shrink:0; }
+  .cba-text{ display:flex; flex-direction:column; min-width:0; }
+  .cba-text b{ font-weight:700; }
+  .cba-text small{ font-weight:500; opacity:.9; }
+  .cba-go{ flex-shrink:0; padding:6px 10px; border-radius:8px; background:rgba(255,255,255,.18); font-weight:800; white-space:nowrap; }
+  body.welcome-open .cw-batch-alert, body:has(.form-modal.open) .cw-batch-alert, body.guide-open .cw-batch-alert{ display:none; }
+  body.has-batch-alert .toast{ bottom:84px; }
+  body.has-batch-alert .undo-toast{ bottom:140px; }
+  @keyframes cbaIn{ from{ opacity:0; transform:translate(-50%, 12px); } to{ opacity:1; transform:translate(-50%, 0); } }
+  @media (max-width: 760px){
+    .cw-batch-alert{ bottom:calc(76px + env(safe-area-inset-bottom)); width:calc(100vw - 32px); }
+    body.has-batch-alert .toast{ bottom:calc(140px + env(safe-area-inset-bottom)); }
+    body.has-batch-alert .undo-toast{ bottom:calc(140px + env(safe-area-inset-bottom)); }
+  }
+  @media (prefers-reduced-motion: reduce){ .cw-batch-alert{ animation:none; } }
+  .cw-opt{ font-style:normal; font-weight:500; font-size:12px; color:var(--muted); margin-left:4px; }
+  .sh-need{ color:#C62828; }
+  @media (max-width: 760px){
+    .cw-batch-alert{ bottom:calc(142px + env(safe-area-inset-bottom)); }
+    body.has-batch-alert .toast, body.has-batch-alert .undo-toast{ bottom:calc(206px + env(safe-area-inset-bottom)); }
+  }

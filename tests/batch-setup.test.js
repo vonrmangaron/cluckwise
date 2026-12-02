@@ -1,7 +1,7 @@
 // Batch set-up (1.2.0): New batch on the Batch page, five steps (Batch · Sheds · Dates & birds · Jobs · Check),
 // farm sheds, birds placed, clean-out at 52 days, stagger/same fill, jobs chosen before anything is saved,
 // weigh-ins with the Ross target, editing a batch, and the guide working from birds placed. Made-up farm.
-const { browser, page, ok, done, sleep, BASE } = require('./helpers');
+const { browser, page, ok, done, sleep, BASE, resetServer, newFarm } = require('./helpers');
 const D = n => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const addD = (s, n) => { const d = new Date(s + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const set = (p, sel, v) => p.evaluate((sel, v) => { const el = document.querySelector(sel); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }, sel, v);
@@ -12,11 +12,11 @@ const state = p => p.evaluate(() => ({ step: +document.querySelector('#bwSteps l
   save: !document.getElementById('addBatchBtn').hidden, err: document.getElementById('batchFormError').hidden ? '' : document.getElementById('batchFormError').textContent }));
 const data = p => p.evaluate(() => TaskStore.get(CWStore.getItem('farm')).data);
 (async () => {
+  await resetServer();
   const b = await browser();
   const A = await page(await b.createBrowserContext());
   await A.goto(BASE + 'cluckwise/index.html'); await sleep(900);
-  await A.click('[data-wgo="new"]'); await A.type('#wFarmName', 'Demo Test Farm'); await A.type('#wMgrName', 'Sam');
-  await Promise.all([A.waitForNavigation(), A.click('#wNewForm [type=submit]')]); await sleep(1500);
+  await newFarm(A, 'Demo Test Farm', 'Sam', 'boss1234', 'crew99'); await sleep(2500);
   await settings(A, 'farm');
   ok(await A.evaluate(() => document.getElementById('cfCleanDays').value === '52' && !document.getElementById('cfAddBatch') && !document.getElementById('cfBatchList')), 'Settings: Clean-out after 52 days; no batches in Settings any more');
   await A.type('#cfShedInput', '1-4'); await click(A, '#cfShedAdd'); await sleep(200);
@@ -109,6 +109,14 @@ const data = p => p.evaluate(() => TaskStore.get(CWStore.getItem('farm')).data);
   ok(b303 && b303.start === D(70) && b303.sheds.find(x => x.shed === '2').placement === '' && w303.length && w303.every(t => t.shedNum === '1'), `batch 303 created from Shed 1 (${w303.length} weigh-ins, all Shed 1); Shed 2 waiting`);
   const bell = await A.evaluate(() => { document.getElementById('overdueBtn') && 0; const el = document.getElementById('notifIssues'); return { badge: (document.getElementById('overdueBadge') || {}).textContent, chip: [...document.querySelectorAll('#batchesList .batch-needs-cleanout')].map(x => x.textContent).join() }; });
   ok(/Shed 2: no chicks-in yet/.test(bell.chip) && Number(bell.badge) >= 1, 'reminder on the batch list (' + bell.chip + ') and on the bell (' + bell.badge + ')');
+  const ra = await A.evaluate(() => { const el = document.getElementById('cwBatchAlert'); if (!el || el.hidden) return null; const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return { t: el.innerText.replace(/\s+/g, ' '), bg: cs.backgroundColor, mid: Math.abs((r.left + r.right) / 2 - innerWidth / 2) < 2, low: innerHeight - r.bottom < 60 }; });
+  await A.screenshot({ path: __dirname + '/shots/49-red-alert.png' });
+  ok(ra && /Batch #303: Shed 2 has no chicks-in date/.test(ra.t) && ra.bg === 'rgb(198, 40, 40)' && ra.mid && ra.low, 'red alert floats bottom middle: ' + (ra && ra.t));
+  await A.setViewport({ width: 390, height: 844 }); await sleep(300);
+  await A.screenshot({ path: __dirname + '/shots/49b-red-alert-phone.png' });
+  const rp = await A.evaluate(() => { const el = document.getElementById('cwBatchAlert'), nav = document.querySelector('.bottom-nav'); const r = el.getBoundingClientRect(), n = nav && nav.getBoundingClientRect(); return { fits: r.left >= 15 && r.right <= innerWidth - 15, above: !n || r.bottom <= n.top }; });
+  ok(rp.fits && rp.above, 'phone: the red alert fits and sits above the bottom bar');
+  await A.setViewport({ width: 1424, height: 900 }); await sleep(300);
   // the reminder opens the batch at step 3; adding the date clears it and adds Shed 2's weigh-ins
   await A.evaluate(() => [...document.querySelectorAll('#batchesList .batch-needs-cleanout')].find(x => /Shed 2/.test(x.textContent)).click()); await sleep(400);
   ok((await state(A)).step === 3, 'tapping the reminder opens the batch at Dates & birds');
@@ -116,7 +124,8 @@ const data = p => p.evaluate(() => TaskStore.get(CWStore.getItem('farm')).data);
   d3 = await data(A);
   const w2 = d3.tasks.filter(t => t.source === 'auto-weight' && t.batchNumber === '303' && t.shedNum === '2');
   const chip2 = await A.evaluate(() => [...document.querySelectorAll('#batchesList .batch-needs-cleanout')].map(x => x.textContent).join());
-  ok(w2.length && !/no chicks-in/.test(chip2), `date added: Shed 2 gets ${w2.length} weigh-ins and the reminder is gone`);
+  const raGone = await A.evaluate(() => { const el = document.getElementById('cwBatchAlert'); return !el || el.hidden; });
+  ok(w2.length && !/no chicks-in/.test(chip2) && raGone, `date added: Shed 2 gets ${w2.length} weigh-ins; the list chip and the red alert are gone`);
   // ── Guide ──
   await click(A, '[data-ar="guide"]'); await sleep(800);
   const g = await A.evaluate(() => document.getElementById('guideModal').innerText);

@@ -144,7 +144,7 @@ function github(env) {
 }
 
 // ── Farm records (KV: KEYS) ──────────────────────────────────
-//   farm:<farm>              { farmPw, mgrPw, mgrGen, setAt }
+//   farm:<farm>              { farmPw (null until the manager sets a crew password), mgrPw, mgrGen, setAt }
 //   dev:<farm>:<deviceId>    { keyHash, role, name, device, gen, at, seen }
 //   fail:<farm>:dev:<id> / fail:<farm>:ip:<ip>   wrong passwords
 //   setup:ip:<ip>            new farms from one network this hour
@@ -245,7 +245,7 @@ async function handleAction(action, request, env, ctx, gh) {
 
   if (action === 'info') {
     const rec = await getJson(env, farmKey(farm));
-    return json({ ok: true, setup: !!rec, locked: !!rec });
+    return json({ ok: true, setup: !!rec, locked: !!rec, crew: !!(rec && rec.farmPw) });
   }
 
   if (action === 'setup') {
@@ -256,9 +256,11 @@ async function handleAction(action, request, env, ctx, gh) {
     const made = (await getJson(env, ipKey)) || { n: 0 };
     if (made.n >= MAX_SETUPS_PER_HOUR) return json({ error: 'Too many new farms from this network. Try again in an hour.', wait: true }, 429);
     const mp = String(b.managerPassword || ''), fp = String(b.farmPassword || '');
-    if (mp.length < 6 || fp.length < 4) return json({ error: 'Manager password: at least 6 characters. Crew password: at least 4.' }, 400);
-    if (mp === fp) return json({ error: 'Use a different manager password from the crew password' }, 400);
-    const rec = { farmPw: await makePassword(fp), mgrPw: await makePassword(mp), mgrGen: 1, setAt: Date.now(), name: String(b.farmName || '').trim().slice(0, 60) };
+    // the crew password is optional at set-up (2026-12-03): the crew can't join until the manager sets one
+    if (mp.length < 6) return json({ error: 'Manager password: at least 6 characters.' }, 400);
+    if (fp && fp.length < 4) return json({ error: 'Crew password: at least 4 characters.' }, 400);
+    if (fp && mp === fp) return json({ error: 'Use a different manager password from the crew password' }, 400);
+    const rec = { farmPw: fp ? await makePassword(fp) : null, mgrPw: await makePassword(mp), mgrGen: 1, setAt: Date.now(), name: String(b.farmName || '').trim().slice(0, 60) };
     await putJson(env, farmKey(farm), rec);
     ctx.waitUntil(putJson(env, ipKey, { n: made.n + 1 }, { expirationTtl: 3600 }));
     return json({ ok: true, ...(await issueKey(env, farm, rec, 'manager', b)) });
@@ -270,6 +272,7 @@ async function handleAction(action, request, env, ctx, gh) {
     const fk = failKeys(farm, request, b), wait = await lockLeft(env, fk);
     if (wait) return lockedReply(wait);
     const role = b.role === 'manager' ? 'manager' : 'worker';
+    if (role === 'worker' && !rec.farmPw) return json({ error: "The manager hasn't set a crew password yet.", noCrewPw: true }, 403);
     if (!(await checkPassword(role === 'manager' ? rec.mgrPw : rec.farmPw, b.password))) {
       return wrongReply(await noteFail(env, fk), { wrongPassword: true });
     }
@@ -316,7 +319,7 @@ async function handleAction(action, request, env, ctx, gh) {
       }
       cursor = page.list_complete ? null : page.cursor;
     } while (cursor);
-    return json({ ok: true, locked: true, setAt: rec.setAt, farmPwAt: rec.farmPwAt || rec.setAt, mgrPwAt: rec.mgrPwAt || rec.setAt, devices });
+    return json({ ok: true, locked: true, crewPw: !!rec.farmPw, setAt: rec.setAt, farmPwAt: rec.farmPwAt || rec.setAt, mgrPwAt: rec.mgrPwAt || rec.setAt, devices });
   }
 
   if (b.op === 'passwords') {

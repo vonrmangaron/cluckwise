@@ -39,7 +39,7 @@ Cluckwise is a set of plain files: HTML, CSS and JavaScript, with no build step.
 
 The first time Cluckwise opens on a device, it's empty and asks what you want to do:
 
-1. **Set up a new farm.** Type the farm's name and your name, then tap **Create farm**.
+1. **Set up a new farm.** Type the farm's name, your name and a **manager password** (at least 6 characters), then tap **Create farm**. A **crew password** is optional: set it now or later in Settings › Sharing & passwords. Until there is one, the crew can't join the Crew app and a reminder stays on the bell. Creating a farm needs internet: the farm is kept on the Cluckwise sync server from the start, so it works on all your devices.
 2. **Join a farm that's already shared.** Use this when the farm is already in Cluckwise on another device. Type the farm name and the manager password.
 
 Then go to **Settings › Farm & staff**:
@@ -56,7 +56,7 @@ Open the **Batch** page (left rail, or Menu on a phone) and tap **New batch**. I
 
 1. **Batch:** the batch number and breed (Ross 308 to start with).
 2. **Sheds:** tap the sheds in this batch. (Add your farm's sheds first in Settings › Farm & staff.)
-3. **Dates & birds:** each shed's chicks-in day and birds placed. Only one shed needs its chicks-in day for the batch to start; a shed still waiting for chicks gets a reminder on the bell and the batch list until its date is in, and its weigh-ins start then. The clean-out day fills in by itself (chicks-in + the farm's *Clean-out after* days) and you can change it. **Same chicks-in for all**, **Stagger 1 day per shed** and **Same birds for all** fill the rows quickly.
+3. **Dates & birds:** each shed's chicks-in day and birds placed. Only one shed needs its chicks-in day for the batch to start. A shed still waiting for chicks gets a red alert at the bottom of the screen, a reminder on the bell and a note on the batch list until its date is in; its weigh-ins start then. The clean-out day fills in by itself (chicks-in + the farm's *Clean-out after* days) and you can change it. **Same chicks-in for all**, **Stagger 1 day per shed** and **Same birds for all** fill the rows quickly.
 4. **Jobs:** the farm's common repeat jobs (dead birds, shed readings, water meter, order feed, and more) and ready-made one-off jobs for Frequent tasks. Tick what your farm does. Each repeat job runs until the batch's last clean-out and follows the batch if its dates change.
 5. **Check:** everything on one page. Tap **Create batch**.
 
@@ -68,10 +68,12 @@ Cluckwise plans jobs; it doesn't keep production numbers. The guide works out wh
 
 ### Using more than one device, and the Crew app
 
-A new farm is kept **on this device only**. To use it on more devices, or to give your crew the Crew app, open **Settings › Sharing & passwords** and choose two passwords:
+A new farm is on the sync server from the start, with your manager password. To use it on another device, choose **Join a farm that's already shared** there and type the farm name and the manager password. To give your crew the Crew app, set a **crew password** in **Settings › Sharing & passwords** if you didn't when you created the farm.
+
+Farms made with Cluckwise 1.2 or earlier may still be **on this device only**. Open **Settings › Sharing & passwords** and choose:
 
 - a **manager password**, for you on other devices;
-- a **crew password**, for the crew in the Crew app.
+- a **crew password**, for the crew in the Crew app (optional; you can add it later).
 
 Then tap **Share this farm**. Everything already in the farm comes along.
 
@@ -103,7 +105,7 @@ Sharing needs the Cluckwise sync server, `worker/cluckwise-sync.js`, running as 
    - **Bindings:** add the KV namespace `cluckwise-keys` as `KEYS`, and `cluckwise-photos` as `PHOTOS`.
 6. **Check the address:** make sure `SYNC_URL` in `js/config.js` matches the worker's address, for example `https://cluckwise-sync.<your-account>.workers.dev`.
 
-Every shared farm has both passwords from the start. Each device signs in once and gets its own key, so the server never lets one farm's devices see another farm's data.
+Every farm has a manager password from the start; the crew password can come later (the crew can't join until it's set). Each device signs in once and gets its own key, so the server never lets one farm's devices see another farm's data.
 
 ## How the code is organised
 

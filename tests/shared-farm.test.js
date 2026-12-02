@@ -1,36 +1,43 @@
 process.exitCode = 0;
 // Shared farm + Crew app against a local copy of the sync server (fakeserver.mjs). No internet.
-const { browser, page, ok, done, sleep, BASE } = require('./helpers');
+const { browser, page, ok, done, sleep, BASE, resetServer, newFarm } = require('./helpers');
 const fs = require('fs');
 const SRV = 'http://127.0.0.1:18769';
 const rewrite = u => u.endsWith('/cluckwise/js/config.js') ? { status: 200, contentType: 'application/javascript', body: fs.readFileSync(__dirname + '/../js/config.js', 'utf8').replace(/SYNC_URL: '[^']*'/, `SYNC_URL: '${SRV}'`) } : null;
 const D = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
 const repo = () => fetch(SRV + '/__repo').then(r => r.json());
 (async () => {
+  await resetServer();
   const b = await browser();
   const ctxA = await b.createBrowserContext(), ctxB = await b.createBrowserContext(), ctxC = await b.createBrowserContext();
   const A = await page(ctxA, null, { server: SRV, rewrite });
-  // ── Manager A: device-only farm with a task, then Share ──
+  // ── Manager A: new farm with the manager password only (crew password later) ──
   await A.goto(BASE + 'cluckwise/index.html'); await sleep(1000);
-  await A.click('[data-wgo="new"]'); await A.type('#wFarmName', 'Demo Test Farm'); await A.type('#wMgrName', 'Sam');
-  await Promise.all([A.waitForNavigation(), A.click('#wNewForm [type=submit]')]); await sleep(1800);
+  await newFarm(A, 'Demo Test Farm', 'Sam', 'boss1234'); await sleep(3000);
   await A.evaluate(() => document.getElementById('sbfAddTask').click()); await sleep(300);
   await A.evaluate(d => { const n = document.getElementById('editTaskNameInput'); n.value = 'Top up footbaths'; n.dispatchEvent(new Event('input', { bubbles: true })); const dt = document.getElementById('editTaskDateInput'); dt.value = d; dt.dispatchEvent(new Event('change', { bubbles: true })); }, D(0));
-  await A.evaluate(() => document.getElementById('saveEditTaskBtn').click()); await sleep(2500);
-  ok((await repo()).length === 0, 'before sharing nothing is on the server');
-  await A.evaluate(() => { document.getElementById('cwSettingsBtn').click(); }); await sleep(400);
-  await A.evaluate(() => document.querySelector('#settingsTabs [data-page="share"]').click()); await sleep(300);
-  await A.type('#shMgrPw', 'boss1234'); await A.type('#shCrewPw', 'crew99');
-  await Promise.all([A.waitForNavigation({ timeout: 15000 }), A.evaluate(() => document.getElementById('shShareBtn').click())]); await sleep(3000);
+  await A.evaluate(() => document.getElementById('saveEditTaskBtn').click()); await sleep(3000);
   const r1 = await repo();
   const tf = r1.find(f => f.path === 'demo-test-farm/tasks.json');
-  ok(tf && tf.data.tasks.some(t => t.name === 'Top up footbaths') && tf.data.settings.manager === 'Sam', 'shared: the farm and its task are in the data repo at demo-test-farm/tasks.json');
+  ok(tf && tf.data.tasks.some(t => t.name === 'Top up footbaths') && tf.data.settings.manager === 'Sam', 'new farm is on the server from the start: its task is in demo-test-farm/tasks.json');
   const st = await A.evaluate(() => ({ shared: CWFarms.current().shared, local: CWFarms.localFiles(CWFarms.current().slug), label: document.querySelector('#saveIndicator .sync-label').textContent }));
-  ok(st.shared && !st.local.length && /Synced/.test(st.label), 'manager now syncs (' + st.label + '), no device-only copies left');
-  await A.evaluate(() => { document.getElementById('cwSettingsBtn').click(); }); await sleep(300);
+  ok(st.shared && !st.local.length && /Synced/.test(st.label), 'manager syncs (' + st.label + '), nothing kept as device-only');
+  // the crew can't join before there's a crew password
+  const C0 = await page(await b.createBrowserContext(), { width: 390, height: 844 });
+  await C0.goto(BASE + 'cluckwise/crew.html'); await sleep(1500);
+  await C0.type('#joinFarmInput', 'Demo Test Farm'); await C0.type('#joinPwInput', 'anything'); await C0.evaluate(() => document.getElementById('joinContinueBtn').click()); await sleep(1500);
+  ok(/hasn't set a crew password/.test(await C0.evaluate(() => document.querySelector('#joinOverlay').innerText)), 'Crew app before a crew password: "Your manager hasn\'t set a crew password yet"');
+  // set it in Settings › Sharing & passwords: the bell reminder goes
+  await A.evaluate(() => { document.getElementById('cwSettingsBtn').click(); }); await sleep(400);
   await A.evaluate(() => document.querySelector('#settingsTabs [data-page="share"]').click()); await sleep(1500);
+  ok(/Crew password · not set yet/.test(await A.evaluate(() => document.getElementById('shBody').innerText)), 'Sharing page: "Crew password · not set yet"');
+  await A.type('#shNewCrew', 'crew99'); await A.evaluate(() => document.getElementById('shPwSave').click()); await sleep(1500);
   await A.screenshot({ path: __dirname + '/shots/30-shared.png' });
-  ok(/Signed in as the manager/.test(await A.evaluate(() => document.getElementById('shBody').innerText)), 'Sharing page: signed in, passwords and devices');
+  const after = await A.evaluate(() => ({ text: document.getElementById('shBody').innerText }));
+  await A.evaluate(() => { document.getElementById('closeSettings').click(); document.getElementById('overdueBtn').click(); }); await sleep(400);
+  const bellTxt = await A.evaluate(() => document.getElementById('notifIssues').innerText);
+  await A.evaluate(() => document.querySelectorAll('[id^="close"]').forEach(x => { if (x.offsetParent) x.click(); })); await sleep(200);
+  ok(/Signed in as the manager/.test(after.text) && !/not set yet/.test(after.text) && !/Crew password/.test(bellTxt), 'crew password saved: the reminder is gone from the Sharing page and the bell');
   // ── Manager B: another device joins with the manager password ──
   const B = await page(ctxB, null, { server: SRV, rewrite });
   await B.goto(BASE + 'cluckwise/index.html'); await sleep(1000);

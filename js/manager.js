@@ -2579,6 +2579,15 @@
     const box = $('#notifIssues'); if(!box) return;
     const iss = issueCounts();
     box.innerHTML = '';
+    if(crewPwMissing()){
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'notif-issue urgent';
+      b.innerHTML = '<span class="ni-ic">🔑</span><span class="ni-text"><b></b><small></small></span><span class="ni-go">›</span>';
+      b.querySelector('b').textContent = cfShared() ? 'Crew password not set' : 'No passwords yet';
+      b.querySelector('small').textContent = cfShared() ? "Your crew can't join the Crew app until it's set. Tap to open Settings › Sharing & passwords." : 'This farm is on this device only. Tap to set the passwords in Settings › Sharing & passwords.';
+      b.title = 'Open Settings › Sharing & passwords';
+      b.addEventListener('click', openSharingPage);
+      box.appendChild(b);
+    }
     batchNotices().forEach(x=>{
       const b = document.createElement('button'); b.type = 'button'; b.className = 'notif-issue prep';
       b.innerHTML = '<span class="ni-ic">🐣</span><span class="ni-text"><b></b><small></small></span><span class="ni-go">›</span>';
@@ -2607,12 +2616,32 @@
     if(iss.urgent) add('urgent', '🔴', `${iss.urgent} urgent issue${iss.urgent === 1 ? '' : 's'}`, 'Needs attention now — tap to open Reports');
     if(iss.open) add('open', '🚩', `${iss.open} open issue${iss.open === 1 ? '' : 's'}`, 'Reported by workers — tap to open Reports');
   }
+  // Red floating alert, bottom middle (2026-12-03): a running or coming batch with sheds that have no chicks-in
+  // date yet. Stays until the dates are in; tapping it opens the batch at Dates & birds.
+  function renderBatchAlert(){
+    let el = $('#cwBatchAlert');
+    const list = typeof batchNotices === 'function' && ghPath ? batchNotices() : [];
+    if(!list.length){ if(el) el.hidden = true; BODY.classList.remove('has-batch-alert'); return; }
+    if(!el){
+      el = document.createElement('button'); el.type = 'button'; el.id = 'cwBatchAlert'; el.className = 'cw-batch-alert';
+      el.addEventListener('click', ()=>{ const x = batchNotices()[0]; if(!x) return; closeOverlays(); openBatchModal(x.b); bwShow(3); });
+      BODY.appendChild(el);
+    }
+    const x = list[0], more = list.length - 1;
+    const sheds = x.sheds.length === 1 ? 'Shed ' + escapeHtml(x.sheds[0]) + ' has' : 'Sheds ' + x.sheds.map(escapeHtml).join(', ') + ' have';
+    el.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+      <span class="cba-text"><b>Batch #${escapeHtml(x.b.number)}: ${sheds} no chicks-in date</b>${more ? `<small>+ ${more} more batch${more === 1 ? '' : 'es'}</small>` : ''}</span><span class="cba-go">Add date ›</span>`;
+    el.title = 'Open the batch at Dates & birds to add the chicks-in date';
+    el.setAttribute('aria-label', `Batch ${x.b.number}: ${x.sheds.length === 1 ? 'shed ' + x.sheds[0] + ' has' : 'sheds ' + x.sheds.join(', ') + ' have'} no chicks-in date. Add date.`);
+    el.hidden = false; BODY.classList.add('has-batch-alert');
+  }
   function updateOverdueBadge(){
+    try{ renderBatchAlert(); }catch(e){}
     const todayKey = dateKey(new Date());
     const overdueN = settings.notifOverdue === false ? 0 : tasks.filter(t=> t.status!=='done' && t.date && t.date < todayKey).length;
     const iss = issueCounts();
     // one notification per past-due task, plus one for open issues and a separate one for urgent issues
-    const count = overdueN + (iss.open ? 1 : 0) + (iss.urgent ? 1 : 0) + prepNotices().length + batchNotices().length;
+    const count = overdueN + (iss.open ? 1 : 0) + (iss.urgent ? 1 : 0) + prepNotices().length + batchNotices().length + (crewPwMissing() ? 1 : 0);
     const badge = $('#overdueBadge');
     if(badge){ badge.textContent = count > 99 ? '99+' : count; badge.classList.toggle('hidden', count===0); }
     const fabBadge = $('#fabNotifBadge');
@@ -2976,7 +3005,7 @@
     if(isDay === 0 && (kind === 'clear' || kind === 'mostlyClear')) return ['🌙', label];
     return [icon, label];
   }
-  const APP_VERSION = '1.2.1';
+  const APP_VERSION = '1.3.0';
   const WX_TTL = 30 * 60 * 1000;
   let weatherData = null;
   let weatherFetchInFlight = false;
@@ -10854,6 +10883,14 @@
   });
   function flushAllPending(){ try{ const st = store(); if(st) st.flush(); }catch(e){} try{ flushPendingReportsPush(); }catch(e){} }
 
+  // ── Crew password state (2026-12-03): '1' set, '0' not set, null not known yet. Device-only farms have none. ──
+  function crewPwKey(){ return 'crewpw-' + (ghPath || '').replace(/\.json$/, ''); }
+  function crewPwMissing(){ if(!ghPath) return false; if(!cfShared()) return true; return CWStore.getItem(crewPwKey()) === '0'; }
+  async function crewPwRefresh(){
+    if(!ghPath || !cfShared() || !window.FarmKey || !FarmKey.get(ghFarmName, 'manager')) return;
+    try{ const r = await FarmKey.action('manage', { farm: ghFarmName, op:'status' }); if(r.j && r.j.ok && typeof r.j.crewPw === 'boolean'){ CWStore.setItem(crewPwKey(), r.j.crewPw ? '1' : '0'); updateOverdueBadge(); renderIssueNotifications(); } }catch(e){}
+  }
+  function openSharingPage(){ closeOverlays(); $('#cwSettingsBtn').click(); setTimeout(()=>{ try{ csShow('share', true); }catch(e){} }, 60); }
   // ── Sharing & passwords ──
   let shDevices = null, shBusy = false;
   function shRender(){
@@ -10868,7 +10905,7 @@
           <span class="st-hint">Other devices and the crew type this name. It must not be used by another farm.</span>
           <label class="st-label" for="shMgrPw">Manager password</label><input type="password" id="shMgrPw" class="st-input" autocomplete="new-password" placeholder="At least 6 characters">
           <span class="st-hint">For you, on any other device with the Cluckwise manager app.</span>
-          <label class="st-label" for="shCrewPw">Crew password</label><input type="text" id="shCrewPw" class="st-input" autocomplete="off" placeholder="At least 4 characters">
+          <label class="st-label" for="shCrewPw">Crew password <em class="cw-opt">optional</em></label><input type="text" id="shCrewPw" class="st-input" autocomplete="off" placeholder="At least 4 characters — or set it later">
           <span class="st-hint">For your crew, once, in the Crew app. Make it different from the manager password.</span>
           <p class="st-hint sh-err" id="shErr" role="alert"></p>
           <button type="button" class="st-btn st-btn-primary sh-go" id="shShareBtn">Share this farm</button></div></div>`;
@@ -10889,8 +10926,9 @@
       <div class="st-card"><div class="st-row st-row-stack">
         <label class="st-label" for="shNewMgr">New manager password</label><input type="password" id="shNewMgr" class="st-input" autocomplete="new-password" placeholder="Leave empty to keep it">
         <span class="st-hint">Your other devices will need to sign in again.</span>
-        <label class="st-label" for="shNewCrew">New crew password</label><input type="text" id="shNewCrew" class="st-input" autocomplete="off" placeholder="Leave empty to keep it">
-        <span class="st-hint">Crew already signed in stay signed in.</span>
+        ${crewPwMissing() ? `<label class="st-label sh-need" for="shNewCrew">Crew password · not set yet</label><input type="text" id="shNewCrew" class="st-input" autocomplete="off" placeholder="At least 4 characters">
+        <span class="st-hint">Set it so your crew can join the Crew app. Make it different from the manager password.</span>` : `<label class="st-label" for="shNewCrew">New crew password</label><input type="text" id="shNewCrew" class="st-input" autocomplete="off" placeholder="Leave empty to keep it">
+        <span class="st-hint">Crew already signed in stay signed in.</span>`}
         <p class="st-hint sh-err" id="shPwErr" role="alert"></p>
         <button type="button" class="st-btn st-btn-primary sh-go" id="shPwSave">Save passwords</button></div></div>
       <span class="cs2-seck">Devices signed in</span>
@@ -10900,7 +10938,9 @@
     box.querySelectorAll('[data-sh-revoke]').forEach(b=> b.addEventListener('click', async ()=>{ const r = await FarmKey.action('manage', { farm: ghFarmName, op:'revoke', deviceIds:[b.dataset.shRevoke] }); showToast(r.j && r.j.ok ? 'Signed out.' : 'Could not sign it out.', !(r.j && r.j.ok)); shLoadDevices(); }));
     if(!shDevices) shLoadDevices();
   }
-  async function shLoadDevices(){ const r = await FarmKey.action('manage', { farm: ghFarmName, op:'status' }); shDevices = r.j && r.j.ok ? r.j : { devices: [] }; if(csPage === 'share') shRender(); }
+  async function shLoadDevices(){ const r = await FarmKey.action('manage', { farm: ghFarmName, op:'status' }); shDevices = r.j && r.j.ok ? r.j : { devices: [] };
+    if(r.j && r.j.ok && typeof r.j.crewPw === 'boolean'){ CWStore.setItem(crewPwKey(), r.j.crewPw ? '1' : '0'); updateOverdueBadge(); }
+    if(csPage === 'share') shRender(); }
   async function shSavePasswords(){
     const m = $('#shNewMgr').value, c = $('#shNewCrew').value, err = $('#shPwErr');
     if(!m && !c){ err.textContent = 'Type a new password first.'; return; }
@@ -10910,7 +10950,7 @@
     err.textContent = '';
     const body = { farm: ghFarmName, op:'passwords' }; if(m) body.managerPassword = m; if(c) body.farmPassword = c;
     const r = await FarmKey.action('manage', body);
-    if(r.j && r.j.ok){ $('#shNewMgr').value = ''; $('#shNewCrew').value = ''; addHistory('Sharing', 'Passwords changed'); showToast('Passwords saved.'); }
+    if(r.j && r.j.ok){ $('#shNewMgr').value = ''; $('#shNewCrew').value = ''; if(c){ CWStore.setItem(crewPwKey(), '1'); updateOverdueBadge(); renderIssueNotifications(); } addHistory('Sharing', 'Passwords changed'); showToast(c && !m ? 'Crew password saved. Your crew can join the Crew app now.' : 'Passwords saved.'); shRender(); }
     else err.textContent = (r.j && r.j.error) || 'Could not save. Check your connection.';
   }
   // Share a device-only farm: make it on the server, send everything up, then keep syncing
@@ -10918,8 +10958,8 @@
     if(shBusy) return;
     const mp = $('#shMgrPw').value, cp = $('#shCrewPw').value, err = $('#shErr');
     if(mp.length < 6){ err.textContent = 'Manager password: at least 6 characters.'; return; }
-    if(cp.length < 4){ err.textContent = 'Crew password: at least 4 characters.'; return; }
-    if(mp === cp){ err.textContent = 'Use a different manager password from the crew password.'; return; }
+    if(cp && cp.length < 4){ err.textContent = 'Crew password: at least 4 characters, or leave it empty for now.'; return; }
+    if(cp && mp === cp){ err.textContent = 'Use a different manager password from the crew password.'; return; }
     if(!navigator.onLine){ err.textContent = 'You need internet to share the farm.'; return; }
     shBusy = true; err.textContent = ''; const btn = $('#shShareBtn'); btn.disabled = true; btn.textContent = 'Sharing…';
     try{
@@ -10932,6 +10972,7 @@
       if(j.exists){ err.textContent = `Another farm already uses the name "${ghFarmName}". Remove this farm from this device after a backup, then set it up again with a different name.`; return; }
       if(!j.key){ err.textContent = j.error || 'Could not share the farm.'; return; }
       FarmKey.set(slug, 'manager', { key: j.key, deviceId: j.deviceId, role:'manager', at: Date.now() });
+      CWStore.setItem('crewpw-' + slug, cp ? '1' : '0');
       // send every file of the farm up, then forget the device-only copies
       CWFarms.setShared(slug, true);
       for(const f of CWFarms.localFiles(slug)){
@@ -11420,12 +11461,34 @@
     e.preventDefault();
     const name = $('#wFarmName').value.trim().replace(/\s+/g, ' '), me = $('#wMgrName').value.trim().replace(/\s+/g, ' ');
     const err = $('#wNewErr');
-    if(!CWFarms.slugify(name)){ err.textContent = 'Type a farm name (letters or numbers).'; return; }
-    let farm; try{ farm = CWFarms.add(name, false); }catch(x){ err.textContent = x.message; return; }
-    // the new farm's first file, on this device: an empty planner with the manager's name
-    const data = TaskStore.normalize(null); data.settings = Object.assign({}, DEFAULT_SETTINGS, { manager: me, staff: [], sheds: [] });
-    await FarmSync.put(farm.slug, null, data);
-    location.reload();
+    // 2026-12-03: a new farm gets its manager password straight away and lives on the sync server; the crew
+    // password is optional (a bell reminder stays until it's set in Settings › Sharing & passwords)
+    const mp = $('#wMgrPw').value, cp = $('#wCrewPw').value.trim(), slug = CWFarms.slugify(name), btn = e.target.querySelector('[type=submit]');
+    if(!slug){ err.textContent = 'Type a farm name (letters or numbers).'; return; }
+    if(CWFarms.list().some(f=> f.slug === slug)){ err.textContent = 'This device already has a farm called that.'; return; }
+    if(mp.length < 6){ err.textContent = 'Manager password: at least 6 characters.'; $('#wMgrPw').focus(); return; }
+    if(cp && cp.length < 4){ err.textContent = 'Crew password: at least 4 characters, or leave it empty for now.'; $('#wCrewPw').focus(); return; }
+    if(cp && cp === mp){ err.textContent = 'Use a different crew password from the manager password.'; return; }
+    if(!FarmSync.SERVER){ err.textContent = 'This copy of Cluckwise has no sync server set (js/config.js).'; return; }
+    if(!navigator.onLine){ err.textContent = 'You need internet to create the farm.'; return; }
+    btn.disabled = true; err.textContent = ''; const label = btn.textContent; btn.textContent = 'Creating…';
+    try{
+      const deviceId = FarmKey.newDeviceId('manager');
+      const res = await fetch(`${FarmSync.SERVER}/?action=setup`, { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ farm: slug, farmName: name, managerPassword: mp, farmPassword: cp || '', deviceId, name: me || 'Manager', device: FarmKey.deviceLabel() }) }).catch(()=> null);
+      let j = null; try{ j = res ? await res.json() : null; }catch(x){}
+      if(!res || !j){ err.textContent = 'Could not reach the Cluckwise server. Check your internet and try again.'; return; }
+      if(j.exists){ err.textContent = `Another farm already uses the name "${name}". Try a different name, e.g. add your town.`; return; }
+      if(!j.key){ err.textContent = j.error || 'Could not create the farm.'; return; }
+      FarmKey.set(slug, 'manager', { key: j.key, deviceId: j.deviceId, role:'manager', at: Date.now() });
+      CWFarms.add(name, true);
+      CWStore.setItem('crewpw-' + slug, cp ? '1' : '0');
+      ghFarmName = slug;   // so the first save carries this device's new key
+      // the farm's first file: an empty planner with the manager's name
+      const data = TaskStore.normalize(null); data.settings = Object.assign({}, DEFAULT_SETTINGS, { manager: me, staff: [], sheds: [] });
+      const put = await FarmSync.put(slug, null, data);
+      if(!put.ok){ err.textContent = 'The farm was created, but its first save didn\'t go through. Tap Create farm again in a moment, or open it from another device.'; console.warn('First save failed', put); return; }
+      location.reload();
+    } finally { btn.disabled = false; btn.textContent = label; }
   });
   $('#wJoinForm').addEventListener('submit', async e=>{
     e.preventDefault();
@@ -11444,5 +11507,5 @@
   if(window.FarmKey) FarmKey.install({ server: WORKER_URL, urls: ()=> [WORKER_URL], farm: ()=> ghFarmName, role:'manager', text: k=> FK_TEXT[k], onRefused: j=> fkPromptSignIn(j) });
   // First time on this device: no farm yet, so Cluckwise asks to set one up (or join a shared one)
   if(!CWFarms.current()){ CWStore.removeItem('farm'); openWelcome(false); }
-  else load();
+  else { load(); setTimeout(crewPwRefresh, 2500); }
 })();

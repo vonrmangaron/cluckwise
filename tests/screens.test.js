@@ -1,12 +1,12 @@
 process.exitCode = 0;
-// Every Manager screen with made-up data, on a device-only farm. No network.
-const { browser, page, ok, done, sleep, BASE } = require('./helpers');
+// Every Manager screen with made-up data. Only the local test servers.
+const { browser, page, ok, done, sleep, BASE, SRV, resetServer, newFarm } = require('./helpers');
 const D = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
 (async () => {
+  await resetServer();
   const b = await browser(); const p = await page(b);
   await p.goto(BASE + 'cluckwise/index.html'); await p.evaluate(() => localStorage.clear()); await p.reload(); await sleep(1200);
-  await p.click('[data-wgo="new"]'); await p.type('#wFarmName', 'Demo Test Farm'); await p.type('#wMgrName', 'Sam');
-  await Promise.all([p.waitForNavigation(), p.click('#wNewForm [type=submit]')]); await sleep(2000);
+  await newFarm(p, 'Demo Test Farm', 'Sam', 'boss1234', 'crew99'); await sleep(2500);
   // ── Settings › Farm & staff ──
   await p.evaluate(() => document.getElementById('cwSettingsBtn').click()); await sleep(500);
   await p.evaluate(() => document.querySelector('#settingsTabs [data-page="farm"]').click()); await sleep(300);
@@ -83,8 +83,9 @@ const D = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toIS
   const fileInput = await p.$('#nrPhotoInput'); await fileInput.uploadFile(__dirname + '/photo.png'); await sleep(600);
   await p.screenshot({ path: __dirname + '/shots/15-report.png' });
   await p.evaluate(() => document.getElementById('nrSaveBtn').click()); await sleep(3500);
-  const rep = await p.evaluate(async () => { const f = CWFarms.readLocal(CWFarms.current().slug + '-reports'); const r = f && f.data && f.data.reports && f.data.reports[0]; return r ? { shed: r.shed, type: r.problemType, photo: (r.photoUrls[0] || '').slice(0, 23) } : null; });
-  ok(rep && rep.shed === '1' && rep.photo.startsWith('data:image/jpeg'), 'problem report saved on this device with its photo: ' + JSON.stringify(rep));
+  let rf = null; for (let i = 0; i < 20 && !(rf && rf.data.reports && rf.data.reports.length); i++) { rf = (await fetch(SRV + '/__repo').then(r => r.json())).find(f => f.path === 'demo-test-farm/reports.json'); if (!(rf && rf.data.reports && rf.data.reports.length)) await sleep(500); }
+  const rep = rf && rf.data.reports && rf.data.reports[0] ? { shed: rf.data.reports[0].shed, photoUrls: rf.data.reports[0].photoUrls } : null;
+  ok(rep && rep.shed === '1' && ((rep.photoUrls || [])[0] || '').includes('/photo/'), 'problem report saved, its photo on the sync server: ' + JSON.stringify(rep && rep.photoUrls));
   await p.evaluate(() => document.querySelector('[data-ar="maint"]').click()); await sleep(800);
   await p.screenshot({ path: __dirname + '/shots/16-maint.png' });
   // ── Changeover: batch window shows both batches, shed by shed ──
@@ -100,7 +101,7 @@ const D = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toIS
   await p.evaluate(() => document.getElementById('cwSettingsBtn').click()); await sleep(400);
   for (const pg of ['farm', 'share', 'calendar', 'weather', 'workers', 'alerts', 'backup', 'appearance']) { await p.evaluate(x => document.querySelector(`#settingsTabs [data-page="${x}"]`).click(), pg); await sleep(250); await p.screenshot({ path: `shots/19-settings-${pg}.png` }); }
   const sh = await p.evaluate(() => document.getElementById('shBody').innerText);
-  ok(/on this device only/i.test(sh) && /Share this farm/.test(sh), 'Sharing page offers to share the device-only farm');
+  ok(/Signed in as the manager/.test(sh) && /Change passwords/i.test(sh), 'Sharing page: signed in as the manager, change passwords, devices');
   // phone width
   await p.setViewport({ width: 390, height: 844 }); await p.reload(); await sleep(1800); await p.screenshot({ path: __dirname + '/shots/20-phone.png' });
   ok(!p.errs.length, 'no console errors: ' + p.errs.join(' | '));
