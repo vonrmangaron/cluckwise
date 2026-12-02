@@ -21,11 +21,11 @@ const D = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toIS
   await p.screenshot({ path: __dirname + '/shots/10-settings-farm.png' });
   // ── Batches: one that just ended (sheds 1-2), one coming (sheds 1-2) ──
   for (const [no, place, out] of [['101', D(-40), D(-2)], ['102', D(10), D(52)]]) {
-    await p.evaluate(() => document.getElementById('cfAddBatch').click()); await sleep(400);
+    await p.evaluate(() => document.getElementById('openBatchModalBtn').click()); await sleep(400);
     await p.evaluate((no, place, out) => {
       const set = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
-      set(document.getElementById('batchNumberInput'), no); set(document.getElementById('batchStartInput'), place);
-      set(document.getElementById('shedCountInput'), '2');
+      set(document.getElementById('batchNumberInput'), no);
+      ['3', '4'].forEach(n => document.querySelector(`#bmShedPick [data-bm-shed="${n}"]`).click());
       document.querySelectorAll('#shedInputsContainer .shed-date-input').forEach(x => set(x, place));
       document.querySelectorAll('#shedInputsContainer .shed-cleanout-input').forEach(x => set(x, out));
     }, no, place, out);
@@ -34,11 +34,9 @@ const D = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toIS
     const err = await p.evaluate(() => (document.getElementById('batchFormError') || {}).textContent || '');
     if (err) console.log('batch form says:', err);
   }
-  await p.evaluate(() => document.getElementById('cwSettingsBtn').click()); await sleep(300);
-  await p.evaluate(() => { document.querySelector('#settingsTabs [data-page="farm"]').click(); }); await sleep(300);
-  const bl = await p.evaluate(() => [...document.querySelectorAll('#cfBatchList .cf-batch b')].map(x => x.textContent));
-  ok(bl.join() === 'Batch #102,Batch #101', 'two batches listed in Settings: ' + bl.join());
-  await p.evaluate(() => document.getElementById('closeSettings').click()); await sleep(300);
+  const bl = await p.evaluate(() => [...document.querySelectorAll('#batchesList .b-num')].map(x => x.textContent));
+  ok(bl.join() === '#102,#101', 'two batches on the Batch page list: ' + bl.join());
+  ok(await p.evaluate(() => !document.getElementById('cfAddBatch') && !document.getElementById('cfBatchList')), 'batches are no longer in Settings');
   // ── Add a task for today, edit it, complete it ──
   await p.evaluate(() => document.getElementById('sbfAddTask').click()); await sleep(400);
   const modal = await p.evaluate(() => ['editTaskModal', 'addTasksSheet'].filter(id => document.getElementById(id).classList.contains('open')));

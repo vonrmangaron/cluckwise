@@ -48,14 +48,23 @@ Then go to **Settings › Farm & staff**:
 - **Staff:** the people you give jobs to. Crew who join with the Crew app are added by themselves.
 - **Clean-out after:** days from chicks-in to clean-out, 52 to start with. Tap **Save** after changing it.
 - **Sheds:** your farm's sheds by number. Typing `1-8` adds sheds 1 to 8.
-- **Batches:** tap **Add a batch**. Give its number and breed (Ross 308 to start with), then tick the sheds in this batch. For each shed, give the chicks-in day and the birds placed; the clean-out day fills in by itself (chicks-in + the days above) and you can change it. **Same chicks-in for all**, **Stagger 1 day per shed** and **Same birds for all** fill the rows quickly.
+- **Farms on this device:** switch farms, add another farm, or remove a farm from this device.
 
-When a new batch is saved, **Batch jobs** opens. It offers the farm's common repeat jobs (dead birds, shed readings, water meter, order feed, and more) and ready-made one-off jobs for Frequent tasks. Nothing is added until you tick what you want and tap **Add jobs**. Each repeat job runs until the batch's last clean-out and follows the batch if its dates change. Open it again any time from the batch: **Batch jobs…**
+### Setting up a batch
+
+Open the **Batch** page (left rail, or Menu on a phone) and tap **New batch**. It goes in five short steps, and nothing is saved until the last one:
+
+1. **Batch:** the batch number and breed (Ross 308 to start with).
+2. **Sheds:** tap the sheds in this batch. (Add your farm's sheds first in Settings › Farm & staff.)
+3. **Dates & birds:** each shed's chicks-in day and birds placed. The clean-out day fills in by itself (chicks-in + the farm's *Clean-out after* days) and you can change it. **Same chicks-in for all**, **Stagger 1 day per shed** and **Same birds for all** fill the rows quickly.
+4. **Jobs:** the farm's common repeat jobs (dead birds, shed readings, water meter, order feed, and more) and ready-made one-off jobs for Frequent tasks. Tick what your farm does. Each repeat job runs until the batch's last clean-out and follows the batch if its dates change.
+5. **Check:** everything on one page. Tap **Create batch**.
+
+To change a batch later, tap ✎ next to it on the Batch page. You can jump to any step and **Save changes** from any step.
 
 Weigh-ins are added by themselves: one per shed every 7 days, up to its clean-out, each with the Ross 308 target weight for that age.
 
 Cluckwise plans jobs; it doesn't keep production numbers. The guide works out whole-shed feed and water from the birds placed, and says so: real use is a little lower as birds are lost.
-- **Farms on this device:** switch farms, add another farm, or remove a farm from this device.
 
 ### Using more than one device, and the Crew app
 

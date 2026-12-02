@@ -141,6 +141,7 @@
         <img class="sr-logo" src="icons/icon-192.png" alt="Cluckwise">
         <button type="button" class="sr-btn sr-expand" id="srExpandBtn" title="Show sidebar" aria-label="Show sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="M13 10l2 2-2 2"/></svg></button>
         <div class="sr-sep"></div>
+        <button type="button" class="sr-btn" data-rail="newbatch" title="New batch" aria-label="New batch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l10 5-10 5L2 7z"/><path d="M2 17l10 5 10-5"/><path d="M19 11v6M16 14h6"/></svg></button>
         <button type="button" class="sr-btn" data-rail="newaudit" title="New audit" aria-label="New audit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12l2 2 4-4"/></svg></button>
         <button type="button" class="sr-batch" id="srBatchBtn" hidden></button>
         <div class="sr-sep"></div>
@@ -219,7 +220,8 @@
       </section>
       <div class="sb-foot" id="sbFoot">
         <button type="button" class="sb-foot-btn primary sbf-tasks" id="sbfAddTask"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add task</button>
-        <button type="button" class="sb-foot-btn sbf-batch" id="sbfNewAudit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12l2 2 4-4"/></svg>New audit</button>
+        <button type="button" class="sb-foot-btn primary sbf-batch" id="sbfNewBatch" title="Set up a new batch, step by step"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New batch</button>
+        <button type="button" class="sb-foot-btn sbf-batch" id="sbfNewAudit" title="Add an audit or farm event"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12l2 2 4-4"/></svg>New audit</button>
       </div>
     </aside>
 
@@ -597,13 +599,11 @@
           <div class="cf-staff" id="cfStaffList"></div>
           <div class="st-input-row"><input type="text" id="cfStaffInput" class="st-input" maxlength="60" placeholder="Add a name" aria-label="Staff name to add"><button type="button" class="st-btn st-btn-primary" id="cfStaffAdd">Add</button></div></div>
       </div>
-      <span class="cs2-seck">Sheds and batches</span>
+      <span class="cs2-seck">Sheds</span>
       <div class="st-card">
-        <div class="st-row st-row-stack"><div class="st-row-text"><span class="st-label">Sheds</span><span class="st-hint">Your farm's sheds, by number. Type 1-8 to add sheds 1 to 8.</span></div>
+        <div class="st-row st-row-stack"><div class="st-row-text"><span class="st-label">Sheds</span><span class="st-hint">Your farm's sheds, by number. Type 1-8 to add sheds 1 to 8. Batches are set up on the Batch page with New batch.</span></div>
           <div class="cf-staff" id="cfShedList"></div>
           <div class="st-input-row"><input type="text" id="cfShedInput" class="st-input" maxlength="20" placeholder="e.g. 1-8, or 9" aria-label="Shed to add"><button type="button" class="st-btn st-btn-primary" id="cfShedAdd">Add</button></div></div>
-        <div class="st-row"><div class="st-row-text"><span class="st-label">Batches</span><span class="st-hint">Each batch lists its sheds, the day the chicks go in and the clean-out day. Bird age, weigh-ins and shed preparation follow these dates.</span></div><button type="button" class="st-btn st-btn-primary" id="cfAddBatch">Add a batch</button></div>
-        <div class="cf-batches" id="cfBatchList"></div>
       </div>
       <span class="cs2-seck">Farms on this device</span>
       <div class="st-card">
@@ -809,64 +809,68 @@
   </div>
 </div>
 
-<div class="form-modal bm-wide" id="batchModal">
-  <div class="form-modal-head"><span class="bm-dot" id="batchModalDot" aria-hidden="true"></span><div class="bm-head-text"><h2 id="batchModalTitle">Add batch</h2><div class="bm-head-sub" id="batchModalSub"></div></div><button id="closeBatchModal" aria-label="Close">✕</button></div>
-  <div class="form-modal-body bm-body">
-    <div class="bm-left">
-      <div class="bm-sec">Batch details</div>
+<div class="form-modal bm-wide bw" id="batchModal" role="dialog" aria-modal="true" aria-labelledby="batchModalTitle">
+  <div class="form-modal-head"><span class="bm-dot" id="batchModalDot" aria-hidden="true"></span><div class="bm-head-text"><h2 id="batchModalTitle">New batch</h2><div class="bm-head-sub" id="batchModalSub"></div></div><button id="closeBatchModal" aria-label="Close" title="Close without saving">✕</button></div>
+  <ol class="bw-steps" id="bwSteps">
+    <li><button type="button" data-bw-go="1" title="Batch number and breed"><span class="bw-n">1</span><span class="bw-l">Batch</span></button></li>
+    <li><button type="button" data-bw-go="2" title="Which sheds are in this batch"><span class="bw-n">2</span><span class="bw-l">Sheds</span></button></li>
+    <li><button type="button" data-bw-go="3" title="Chicks-in, birds placed and clean-out for each shed"><span class="bw-n">3</span><span class="bw-l">Dates &amp; birds</span></button></li>
+    <li><button type="button" data-bw-go="4" title="Daily and weekly jobs for this batch"><span class="bw-n">4</span><span class="bw-l">Jobs</span></button></li>
+    <li><button type="button" data-bw-go="5" title="Check everything before saving"><span class="bw-n">5</span><span class="bw-l">Check</span></button></li>
+  </ol>
+  <div class="form-modal-body bw-body">
+    <section class="bw-pane" data-bw="1">
+      <h3 class="bw-h">What batch is this?</h3>
       <label for="batchNumberInput">Batch number</label>
-      <input type="text" id="batchNumberInput" placeholder="e.g. 2701">
-      <p id="batchExistingNote" style="display:none;font-size:12px;color:var(--primary-dark);background:var(--primary-soft);padding:8px 10px;border-radius:10px;margin:2px 0 0;"></p>
-      <p id="batchLegacyNote" class="bm-note" hidden>These sheds didn't have cleanout dates yet, so they've been filled in from the batch end date. Check them and save.</p>
+      <input type="text" id="batchNumberInput" placeholder="e.g. 2701" maxlength="20" autocomplete="off" title="The number your farm uses for this batch">
+      <p id="batchExistingNote" class="bm-note" style="display:none"></p>
+      <p id="batchLegacyNote" class="bm-note" hidden>These sheds didn't have clean-out dates yet, so they've been filled in from the batch end date. Check them in step 3.</p>
       <label for="batchBreedInput">Breed</label>
       <input type="text" id="batchBreedInput" list="batchBreedList" maxlength="40" value="Ross 308" title="The breed of this batch. The guide's targets use the Ross 308 standard.">
       <datalist id="batchBreedList"><option value="Ross 308"><option value="Ross 308 AP"><option value="Ross 708"><option value="Cobb 500"><option value="Hubbard"></datalist>
       <span class="bm-sub">The guide's weight, feed and water targets use the Ross 308 standard.</span>
-      <div class="bm-row2">
-        <div><label for="batchStartInput">Start date</label><input type="date" id="batchStartInput" title="The first chicks-in day. Set by the sheds' placement dates when there are sheds."></div>
-        <div><label for="batchEndInput">End date</label><input type="date" id="batchEndInput" title="The last clean-out day. Set by the sheds' clean-out dates when there are sheds."></div>
-      </div>
-      <span class="bm-sub" id="batchEndHint">optional — defaults to 70 days</span>
-      <input type="color" id="batchColorInput" hidden>
-      <label class="checkbox-row bm-check"><input type="checkbox" id="batchChecklistBox"> Add the frequent-task checklist to the Backlog</label>
-      <div class="bm-color-note"><span class="bm-cn-dot"></span><span>Shown in <b>orange</b> while it runs, <b>grey</b> once it has ended.</span></div>
-      <label class="bm-jobs-next" id="batchJobsNext" for="batchJobsNextBox" title="After you add the batch, choose its daily and weekly jobs. Nothing is added until you tap Add jobs."><input type="checkbox" id="batchJobsNextBox" checked><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg><span><b>Choose batch jobs next</b><small>After you add the batch: dead birds, shed readings, water meter, order feed and more. You tick what you want first.</small></span></label>
-      <div class="bm-weigh-reset" id="batchWeighReset" hidden>
-        <button type="button" class="bm-weigh-btn" id="recreateWeighBtn"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Re-create missing weigh-ins</button>
-        <span class="bm-sub">Adds back any missing weekly weigh-in from today until each shed's clean-out. Ticked ones and your own tasks are left alone.</span>
-        <button type="button" class="bm-weigh-btn" id="batchJobsOpenBtn" title="Choose the farm's common repeat jobs for this batch"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>Batch jobs…</button>
-        <span class="bm-sub">Daily and weekly jobs that run with this batch. You choose before anything is added.</span>
-      </div>
-    </div>
-    <div class="bm-right">
-      <div class="bm-sheds-head">
-        <div><div class="bm-sec">Sheds</div><span class="bm-sub" id="bmShedsSub">Chicks-in → clean-out. Clean-out fills in at 52 days; change it if yours is different. Weigh-ins every 7 days until each clean-out.</span></div>
-        <div class="bm-stepper" id="bmStepper"><button type="button" id="shedMinusBtn" aria-label="One shed fewer" title="One shed fewer">−</button><input type="number" id="shedCountInput" min="0" max="30" placeholder="0" aria-label="Number of sheds" title="How many sheds are in this batch"><button type="button" id="shedPlusBtn" aria-label="One more shed" title="One more shed">+</button></div>
-      </div>
+      <div class="bm-color-note"><span class="bm-cn-dot"></span><span>Shown in <b>orange</b> on the planner while it runs, <b>grey</b> once it has ended.</span></div>
+      <input type="date" id="batchStartInput" hidden><input type="date" id="batchEndInput" hidden><input type="color" id="batchColorInput" hidden>
+    </section>
+    <section class="bw-pane" data-bw="2" hidden>
+      <h3 class="bw-h">Which sheds are in this batch?</h3>
+      <span class="bm-sub" id="bwShedsSub">Tap a shed to put it in or take it out.</span>
       <div class="bm-pick" id="bmShedPick" hidden></div>
+      <div class="bm-stepper-row" id="bmStepper"><span class="bm-sub">How many sheds? Add your farm's sheds in Settings › Farm &amp; staff to pick them by name.</span>
+        <div class="bm-stepper"><button type="button" id="shedMinusBtn" aria-label="One shed fewer" title="One shed fewer">−</button><input type="number" id="shedCountInput" min="0" max="30" placeholder="0" aria-label="Number of sheds" title="How many sheds are in this batch"><button type="button" id="shedPlusBtn" aria-label="One more shed" title="One more shed">+</button></div></div>
+    </section>
+    <section class="bw-pane" data-bw="3" hidden>
+      <h3 class="bw-h">Chicks-in, birds and clean-out</h3>
+      <span class="bm-sub" id="bmShedsSub"></span>
       <div id="shedInputsContainer" class="bm-sheds"></div>
       <div class="bm-fill" id="bmFill" hidden>
         <button type="button" class="bm-fill-btn" id="bmSameDate" title="Give every shed the first shed's chicks-in date">Same chicks-in for all</button>
         <button type="button" class="bm-fill-btn" id="bmStagger" title="First shed on its chicks-in date, each next shed one day later">Stagger 1 day per shed</button>
         <button type="button" class="bm-fill-btn" id="bmSameBirds" title="Give every shed the first shed's number of birds">Same birds for all</button>
       </div>
+      <span class="bm-sub" id="batchEndHint"></span>
       <div id="batchWeighPreview" class="bm-preview" hidden></div>
-    </div>
+    </section>
+    <section class="bw-pane" data-bw="4" hidden>
+      <h3 class="bw-h">Jobs for this batch</h3>
+      <div id="bwJobs"></div>
+      <label class="checkbox-row bm-check"><input type="checkbox" id="batchChecklistBox"> Also put the frequent-task checklist in the Backlog</label>
+      <div class="bm-weigh-reset" id="batchWeighReset" hidden>
+        <button type="button" class="bm-weigh-btn" id="recreateWeighBtn" title="Add back any missing weekly weigh-in from today"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Re-create missing weigh-ins</button>
+        <span class="bm-sub">Adds back any missing weekly weigh-in from today until each shed's clean-out. Ticked ones and your own tasks are left alone.</span>
+      </div>
+    </section>
+    <section class="bw-pane" data-bw="5" hidden>
+      <h3 class="bw-h">Check and save</h3>
+      <div id="bwReview"></div>
+    </section>
   </div>
   <div class="bm-foot">
     <p id="batchFormError" class="bm-error" hidden></p>
-    <button type="button" class="bm-cancel" id="batchCancelBtn">Cancel</button>
-    <button class="btn-app" id="addBatchBtn">Add batch</button>
-  </div>
-</div>
-
-<div class="form-modal bj-wide" id="batchJobsModal" role="dialog" aria-modal="true" aria-labelledby="bjTitle">
-  <div class="form-modal-head"><span class="bj-head-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg></span><div class="bm-head-text"><h2 id="bjTitle">Batch jobs</h2><div class="bm-head-sub" id="bjSub"></div></div><button id="closeBatchJobs" aria-label="Close" title="Close">✕</button></div>
-  <div class="form-modal-body bj-body" id="bjBody"></div>
-  <div class="bm-foot">
-    <span class="bj-count" id="bjCount"></span>
-    <button type="button" class="bm-cancel" id="bjSkip" title="Close without adding any jobs">Not now</button>
-    <button class="btn-app" id="bjAdd" title="Add the ticked jobs to the planner">Add jobs</button>
+    <button type="button" class="bm-cancel" id="bwBack" title="Back to the step before">Back</button>
+    <button type="button" class="bm-cancel" id="batchCancelBtn" title="Close without saving">Cancel</button>
+    <button type="button" class="btn-app bw-next" id="bwNext" title="Go to the next step">Next</button>
+    <button type="button" class="btn-app" id="addBatchBtn" title="Save the batch">Create batch</button>
   </div>
 </div>
 

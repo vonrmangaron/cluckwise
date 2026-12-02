@@ -80,11 +80,9 @@ const repo = () => fetch(SRV + '/__repo').then(r => r.json());
   ok(kv2.photos.length === 1 && kv2.photos[0].startsWith('demo-test-farm/rpt-') && rp && rp.data.reports.some(r => (r.photoUrls[0] || '').startsWith(SRV + '/photo/demo-test-farm/')), 'shared farm: report saved, its photo stored by the sync server');
   // changeover: a running batch and the next one → the batch window shows each shed's changeover
   for (const [no, place, out] of [['201', D(-30), D(8)], ['202', D(20), D(62)]]) {
-    await A.evaluate(() => { document.getElementById('cwSettingsBtn').click(); }); await sleep(300);
-    await A.evaluate(() => { document.querySelector('#settingsTabs [data-page="farm"]').click(); }); await sleep(200);
-    await A.evaluate(() => document.getElementById('cfAddBatch').click()); await sleep(300);
+    await A.evaluate(() => document.getElementById('openBatchModalBtn').click()); await sleep(300);
     await A.evaluate((no, place, out) => { const set = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
-      set(document.getElementById('batchNumberInput'), no); set(document.getElementById('batchStartInput'), place); set(document.getElementById('shedCountInput'), '2');
+      set(document.getElementById('batchNumberInput'), no); set(document.getElementById('shedCountInput'), '2');
       document.querySelectorAll('#shedInputsContainer .shed-date-input').forEach(x => set(x, place)); document.querySelectorAll('#shedInputsContainer .shed-cleanout-input').forEach(x => set(x, out)); }, no, place, out);
     await A.evaluate(() => document.getElementById('addBatchBtn').click()); await sleep(400);
   }

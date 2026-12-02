@@ -921,25 +921,27 @@
     const a = row.querySelector('.shed-date-input').value;
     row.querySelector('.shed-cleanout-input').value = a ? addDaysStr(a, cleanoutDays()) : '';
   }
+  // Step-by-step (2026-12-03): 1 Batch · 2 Sheds · 3 Dates & birds · 4 Jobs · 5 Check. Opened from the
+  // Batch page (New batch, ✎ on a batch). Next stays off until the step is filled in; a new batch is only
+  // saved on step 5. Editing a saved batch can jump to any step and save from any step.
   function batchFormState(){
     const number = $('#batchNumberInput').value.trim();
     const sheds = readShedRows();
     const places = sheds.map(sh=> sh.placement).filter(Boolean).sort();
-    const start = sheds.length ? (places[0] || '') : $('#batchStartInput').value;
-    let error = '';
-    if(!number) error = 'Enter a batch number.';
-    else if(!sheds.length && !start) error = 'Choose a start date, or add the sheds.';
-    else {
-      for(const sh of sheds){
-        if(!sh.placement){ error = `Shed ${sh.shed} needs its chicks-in date.`; break; }
-        if(!sh.cleanout){ error = `Shed ${sh.shed} needs a clean-out date.`; break; }
-        if(sh.cleanout < sh.placement){ error = `Shed ${sh.shed}: clean-out can't be before chicks-in.`; break; }
-        if(sh.birds !== '' && !(Number(sh.birds) >= 0)){ error = `Shed ${sh.shed}: birds placed must be a number.`; break; }
-      }
+    const start = places[0] || '';
+    const errs = {};
+    if(!number) errs[1] = 'Type the batch number.';
+    else if(!batchModalEditing && batches.some(b=> String(b.number) === number)) errs[1] = `Batch #${number} already exists. Edit it from the batch list (✎).`;
+    if(!sheds.length) errs[2] = 'Pick at least one shed.';
+    for(const sh of sheds){
+      if(!sh.placement){ errs[3] = `Shed ${sh.shed} needs its chicks-in date.`; break; }
+      if(!sh.cleanout){ errs[3] = `Shed ${sh.shed} needs a clean-out date.`; break; }
+      if(sh.cleanout < sh.placement){ errs[3] = `Shed ${sh.shed}: clean-out can't be before chicks-in.`; break; }
+      if(sh.birds !== '' && !(Number(sh.birds) >= 0)){ errs[3] = `Shed ${sh.shed}: birds placed must be a number.`; break; }
     }
-    const end = sheds.length ? (sheds.map(sh=> sh.cleanout).filter(Boolean).sort().pop() || '') : $('#batchEndInput').value;
-    if(!error && end && start && end < start) error = 'End date must be after the start date.';
-    return { number, start, end, sheds, error, breed: $('#batchBreedInput').value.trim().slice(0, 40), color: $('#batchColorInput').value, withChecklist: $('#batchChecklistBox').checked };
+    const end = sheds.map(sh=> sh.cleanout).filter(Boolean).sort().pop() || '';
+    const error = errs[1] || errs[2] || errs[3] || '';
+    return { number, start, end, sheds, errs, error, breed: $('#batchBreedInput').value.trim().slice(0, 40), color: $('#batchColorInput').value, withChecklist: $('#batchChecklistBox').checked };
   }
   function refreshBatchForm(){
     const st = batchFormState();
@@ -947,47 +949,82 @@
       const a = r.querySelector('.shed-date-input').value, c = r.querySelector('.shed-cleanout-input').value, o = r.querySelector('.bm-shed-days');
       if(o){ o.textContent = a && c && c >= a ? `${Math.round((toDateObj(c) - toDateObj(a)) / 86400000)} days` : ''; o.title = r.dataset.auto === '1' && c ? 'The farm default — change the clean-out date if this shed is different' : ''; o.classList.toggle('auto', r.dataset.auto === '1' && !!c); }
     });
-    const startInp = $('#batchStartInput'), endInp = $('#batchEndInput');
+    $('#batchStartInput').value = st.start; $('#batchEndInput').value = st.end;
     const birds = st.sheds.reduce((n, sh)=> n + (Number(sh.birds) || 0), 0);
-    if(st.sheds.length){
-      startInp.disabled = true; startInp.value = st.start;
-      endInp.disabled = true; endInp.value = st.end;
-      $('#batchEndHint').textContent = `Set by the sheds: first chicks-in to last clean-out${birds ? ' · ' + birds.toLocaleString() + ' birds placed' : ''}.`;
-    } else {
-      startInp.disabled = false; endInp.disabled = false;
-      $('#batchEndHint').textContent = 'optional — defaults to 70 days';
-    }
-    $('#bmShedsSub').textContent = `Chicks-in → clean-out. Clean-out fills in at ${cleanoutDays()} days; change it if yours is different. Weigh-ins every 7 days until each clean-out.`;
-    const err = $('#batchFormError');
-    err.textContent = st.error;
-    err.hidden = !st.error;
-    $('#addBatchBtn').disabled = !!st.error;
+    $('#batchEndHint').textContent = st.start && st.end ? `Batch runs ${formatShort(st.start)} – ${formatShort(st.end)}${birds ? ' · ' + birds.toLocaleString() + ' birds placed' : ''}.` : '';
+    $('#bmShedsSub').textContent = `Clean-out fills in ${cleanoutDays()} days after chicks-in; change it if a shed is different. Weigh-ins are added every 7 days until each clean-out.`;
     const pv = $('#batchWeighPreview');
-    if(st.error || !st.sheds.length && !batches.some(b=> b.number===st.number)){ pv.hidden = true; return; }
-    const existing = batches.find(b=> b.number===st.number);
-    const draft = { number: st.number, start: st.start, end: st.end || addDaysStr(st.start, 69), sheds: st.sheds };
-    const plan = planWeighIns(tasks, [draft], { full:true, batchNumber: st.number, oldSheds: existing ? existing.sheds : null, fromDate: dateKey(new Date()) });
-    const total = st.sheds.reduce((n, sh)=> n + weighWeeks(sh.placement, sh.cleanout), 0);
-    pv.hidden = false;
-    pv.innerHTML = `<strong>Weigh-ins:</strong> ${total} across ${st.sheds.length} shed${st.sheds.length===1?'':'s'}, every 7 days until each shed's clean-out.`
-      + `<span class="bm-preview-change">${plan.changes ? 'Saving will: ' + escapeHtml(weighSummary(plan)) : 'Checked — nothing to add, remove or clean up.'}</span>`;
+    if(st.errs[3] || !st.sheds.length){ pv.hidden = true; }
+    else {
+      const existing = batches.find(b=> b.number===st.number);
+      const draft = { number: st.number || '?', start: st.start, end: st.end, sheds: st.sheds };
+      const plan = planWeighIns(tasks, [draft], { full:true, batchNumber: draft.number, oldSheds: existing ? existing.sheds : null, fromDate: dateKey(new Date()) });
+      const total = st.sheds.reduce((n, sh)=> n + weighWeeks(sh.placement, sh.cleanout), 0);
+      pv.hidden = false;
+      pv.innerHTML = `<strong>Weigh-ins:</strong> ${total} across ${st.sheds.length} shed${st.sheds.length===1?'':'s'}, every 7 days until each shed's clean-out.`
+        + (existing ? `<span class="bm-preview-change">${plan.changes ? 'Saving will: ' + escapeHtml(weighSummary(plan)) : 'Checked — nothing to add, remove or clean up.'}</span>` : `<span class="bm-preview-change">${plan.add.length} from today on will be added.</span>`);
+    }
+    bwFoot(st);
+  }
+  let bwStep = 1;
+  // can the manager open step n? (editing: any step; new: every step before it filled in)
+  function bwCanGo(n, st){ if(batchModalEditing) return true; for(let i = 1; i < n; i++) if(st.errs[i]) return false; return true; }
+  function bwFoot(st){
+    st = st || batchFormState();
+    const err = $('#batchFormError'), e = st.errs[bwStep] || '';
+    err.textContent = e; err.hidden = !e;
+    BODY.querySelectorAll('#bwSteps [data-bw-go]').forEach(b=>{ const n = +b.dataset.bwGo, li = b.parentNode;
+      li.classList.toggle('on', n === bwStep); li.classList.toggle('done', n < bwStep && !st.errs[n]);
+      b.disabled = !bwCanGo(n, st); if(n === bwStep) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
+    $('#bwBack').hidden = bwStep === 1;
+    $('#bwNext').hidden = bwStep === 5;
+    $('#bwNext').disabled = !!st.errs[bwStep];
+    const save = $('#addBatchBtn');
+    save.hidden = !batchModalEditing && bwStep !== 5;
+    save.disabled = !!st.error;
+    save.textContent = batchModalEditing ? 'Save changes' : 'Create batch';
+    save.title = st.error ? st.error : batchModalEditing ? 'Save the changes to this batch' : 'Create the batch, its weigh-ins and the ticked jobs';
+  }
+  function bwShow(n){
+    bwStep = Math.max(1, Math.min(5, n));
+    BODY.querySelectorAll('#batchModal .bw-pane').forEach(p=> p.hidden = +p.dataset.bw !== bwStep);
+    if(bwStep === 4) renderBwJobs();
+    if(bwStep === 5) renderBwReview();
+    refreshBatchForm();
+    const body = BODY.querySelector('#batchModal .bw-body'); if(body) body.scrollTop = 0;
+    const first = BODY.querySelector(`#batchModal .bw-pane[data-bw="${bwStep}"] input:not([type=hidden]):not([hidden]):not([readonly]):not(:disabled)`);
+    if(first && bwStep === 1) setTimeout(()=>{ try{ first.focus({ preventScroll:true }); }catch(e){} }, 60);
+  }
+  function renderBwReview(){
+    const st = batchFormState(), birds = st.sheds.reduce((n, sh)=> n + (Number(sh.birds) || 0), 0);
+    const jobs = (bjRows || []).filter(j=> j.on && !j.have), quick = ((bjRows && bjRows.quick) || []).filter(x=> x.on && !x.have);
+    const weighs = st.sheds.reduce((n, sh)=> n + weighWeeks(sh.placement, sh.cleanout), 0);
+    const chg = n=> `<button type="button" class="bw-chg" data-bw-go="${n}" title="Go back and change this">Change</button>`;
+    $('#bwReview').innerHTML = `
+      <div class="bw-rv"><div class="bw-rv-h"><b>Batch</b>${chg(1)}</div><p>#${escapeHtml(st.number)} · ${escapeHtml(st.breed || '—')}${st.start ? ` · ${formatShort(st.start)} – ${formatShort(st.end)}` : ''}</p></div>
+      <div class="bw-rv"><div class="bw-rv-h"><b>Sheds</b>${chg(3)}</div>
+        <div class="bw-tbl-wrap"><table class="bw-tbl"><thead><tr><th>Shed</th><th>Chicks in</th><th>Birds placed</th><th>Clean-out</th></tr></thead><tbody>
+        ${st.sheds.map(sh=> `<tr><td>Shed ${escapeHtml(sh.shed)}</td><td>${sh.placement ? formatShort(sh.placement) : '—'}</td><td>${Number(sh.birds) > 0 ? Number(sh.birds).toLocaleString() : '—'}</td><td>${sh.cleanout ? formatShort(sh.cleanout) : '—'}${sh.placement && sh.cleanout ? ` <small>(${Math.round((toDateObj(sh.cleanout) - toDateObj(sh.placement)) / 86400000)} days)</small>` : ''}</td></tr>`).join('')}
+        </tbody>${st.sheds.length > 1 && birds ? `<tfoot><tr><td>All</td><td></td><td>${birds.toLocaleString()}</td><td></td></tr></tfoot>` : ''}</table></div></div>
+      <div class="bw-rv"><div class="bw-rv-h"><b>Jobs</b>${chg(4)}</div>
+        <ul class="bw-list"><li>⚖️ Weigh-ins: ${weighs} in all, every 7 days per shed</li>
+        ${jobs.map(j=> `<li>${j.icon} ${escapeHtml(j.name)} · ${BJ_RULES[j.rule].toLowerCase()} from day ${j.age}${j.who ? ' · ' + escapeHtml(j.who) : ''}</li>`).join('')}
+        ${quick.length ? `<li>⭐ ${quick.length} one-off job${quick.length === 1 ? '' : 's'} into Frequent tasks</li>` : ''}
+        ${!jobs.length && !quick.length ? '<li class="bw-muted">No other jobs ticked.</li>' : ''}</ul></div>
+      ${st.error ? `<p class="bm-error">${escapeHtml(st.error)}</p>` : `<p class="bw-ok">${batchModalEditing ? 'Tap Save changes to keep this.' : 'Tap Create batch to save it. Nothing is in the planner until then.'}</p>`}`;
   }
   function openBatchModal(b){
     closeOverlays();
     batchModalEditing = b ? b.number : null;
-    $('#batchModalTitle').textContent = b ? `Edit batch #${b.number}` : 'Add batch';
+    $('#batchModalTitle').textContent = b ? `Batch #${b.number}` : 'New batch';
     { const today = dateKey(new Date()); const running = !b || !b.end || b.end >= today;
       $('#batchModalDot').style.background = running ? '#F0A21A' : '#9AA3A8';
-      $('#batchModalSub').textContent = !b ? 'A new batch shows in orange while it runs' : (running ? `Running · day ${batchAgeOn(b, today)}` : `Finished ${formatFull(b.end)}`); }
-    $('#addBatchBtn').textContent = b ? 'Save changes' : 'Add batch';
+      $('#batchModalSub').textContent = !b ? 'Five short steps. Nothing is saved until the last one.' : (running ? `Running · day ${batchAgeOn(b, today)} · change any step, then Save changes` : `Finished ${formatFull(b.end)}`); }
     $('#batchWeighReset').hidden = !b;
-    $('#batchJobsNext').hidden = !!b; $('#batchJobsNextBox').checked = true;
     $('#batchExistingNote').style.display = 'none';
     const num = $('#batchNumberInput');
     num.value = b ? b.number : '';
     num.readOnly = !!b;
-    $('#batchStartInput').value = b ? b.start : '';
-    $('#batchEndInput').value = b ? b.end : '';
     $('#batchBreedInput').value = b ? (b.breed || 'Ross 308') : 'Ross 308';
     $('#batchChecklistBox').checked = false;
     if(b) $('#batchColorInput').value = colorForBatchNumber(b.number); else updateBatchColorDefault();
@@ -998,9 +1035,11 @@
     $('#shedCountInput').value = sheds.length || '';
     $('#batchLegacyNote').hidden = !legacy;
     $('#shedInputsContainer').innerHTML = '';
+    bjRows = null;
     renderShedPick();
     renderShedInputs(bmUsePicker() ? bmShedChoices(sheds).filter(n=> bmPicked.includes(n)) : sheds.map(sh=> String(sh.shed)), sheds);
     openDrawer('#batchModal');
+    bwShow(1);
   }
   // ── Subtasks (2026-10-24): task.subs = [{id, t, done, doneBy, doneAt}] ──
   // Ticking the last step ticks the task; unticking a step re-opens it.
@@ -2921,7 +2960,7 @@
     if(isDay === 0 && (kind === 'clear' || kind === 'mostlyClear')) return ['🌙', label];
     return [icon, label];
   }
-  const APP_VERSION = '1.1.1';
+  const APP_VERSION = '1.2.0';
   const WX_TTL = 30 * 60 * 1000;
   let weatherData = null;
   let weatherFetchInFlight = false;
@@ -3838,7 +3877,7 @@
     const box = $('#batchesList');
     box.innerHTML = '';
     $('#batchesCount').textContent = batches.length || '';
-    if(batches.length===0){ box.innerHTML = '<div class="empty-note">No batches yet. Use + Batch above to add one.</div>'; return; }
+    if(batches.length===0){ box.innerHTML = '<div class="empty-note">No batches yet. Tap New batch below to set one up.</div>'; return; }
     const bRank = b=>{ const t = dateKey(new Date()); return t < b.start ? 1 : t > b.end ? 2 : 0; };
     batches.slice().sort((a,b)=> bRank(a) - bRank(b) || (bRank(a) === 2 ? b.start.localeCompare(a.start) : a.start.localeCompare(b.start))).forEach(b=>{
       const row = document.createElement('div');
@@ -3896,7 +3935,7 @@
     const todayKey = dateKey(new Date());
     const upcomingEvents = events.filter(e=> e.date >= todayKey);
     $('#eventsCount').textContent = upcomingEvents.length || '';
-    if(events.length===0){ box.innerHTML = '<div class="empty-note">No events yet. Use + Audit above to add one.</div>'; return; }
+    if(events.length===0){ box.innerHTML = '<div class="empty-note">No audits yet. Tap New audit below to add one.</div>'; return; }
     // Upcoming first (soonest on top), then past audits (newest first) marked Finished
     const pastEvents = events.filter(e=> e.date < todayKey).sort((a,b)=> b.date.localeCompare(a.date));
     if(upcomingEvents.length===0){ const n = document.createElement('div'); n.className = 'empty-note'; n.textContent = 'No upcoming audits.'; box.appendChild(n); }
@@ -6569,37 +6608,15 @@
     rows.forEach(r=> r.querySelector('.shed-birds-input').value = first);
     refreshBatchForm();
   });
-  $('#batchNumberInput').addEventListener('input', (e)=>{
-    if(batchModalEditing) return;
-    const number = e.target.value.trim();
-    const existing = number ? batches.find(b=>b.number===number) : null;
-    const note = $('#batchExistingNote');
-    if(existing){
-      $('#batchModalTitle').textContent = `Edit Batch #${number}`;
-      $('#batchJobsNext').hidden = true;
-      $('#addBatchBtn').textContent = 'Save changes';
-      note.style.display = 'block';
-      note.textContent = `Batch #${number} already exists (${formatFull(existing.start)} – ${formatFull(existing.end)}). Saving will update it.`;
-      if(!$('#batchStartInput').value) $('#batchStartInput').value = existing.start;
-      if(!$('#batchEndInput').value) $('#batchEndInput').value = existing.end;
-      const shedCount = (existing.sheds||[]).length;
-      if(!readShedRows().some(sh=> sh.placement) && shedCount){
-        const seed = existing.sheds.map(sh=> ({ ...sh, cleanout: sh.cleanout || existing.end }));
-        bmPicked = seed.map(sh=> String(sh.shed)).sort(shedSort);
-        $('#shedCountInput').value = shedCount;
-        renderShedPick();
-        renderShedInputs(bmPicked.slice(), seed);
-      }
-    } else {
-      $('#batchModalTitle').textContent = 'Add batch';
-      $('#addBatchBtn').textContent = 'Add batch';
-      $('#batchJobsNext').hidden = false;
-      note.style.display = 'none';
-    }
-  });
+  $('#bwSteps').addEventListener('click', (e)=>{ const b = e.target.closest('[data-bw-go]'); if(!b || b.disabled) return; bwShow(+b.dataset.bwGo); });
+  $('#bwReview').addEventListener('click', (e)=>{ const b = e.target.closest('[data-bw-go]'); if(b) bwShow(+b.dataset.bwGo); });
+  $('#bwNext').addEventListener('click', ()=>{ const st = batchFormState(); if(st.errs[bwStep]){ bwFoot(st); showToast(st.errs[bwStep], true); return; } bwShow(bwStep + 1); });
+  $('#bwBack').addEventListener('click', ()=> bwShow(bwStep - 1));
+  // Enter on a step's field = Next (not in the shed rows, where Enter just leaves the field)
+  $('#batchModal').addEventListener('keydown', (e)=>{ if(e.key === 'Enter' && e.target.matches('#batchNumberInput, #batchBreedInput')){ e.preventDefault(); $('#bwNext').click(); } });
   $('#addBatchBtn').addEventListener('click', ()=>{
     const st = batchFormState();
-    if(st.error){ refreshBatchForm(); showToast(st.error, true); return; }
+    if(st.error){ const n = st.errs[1] ? 1 : st.errs[2] ? 2 : 3; bwShow(n); showToast(st.error, true); return; }
     const existing = batches.find(b=> b.number===st.number);
     const oldSheds = existing ? (existing.sheds||[]).map(sh=> ({ ...sh })) : null;
     const undoSnap = captureUndo();
@@ -6610,11 +6627,12 @@
     if(st.withChecklist) addPrepChecklistToBacklog(`Batch #${st.number}`);
     // Only weigh-ins from today on are added — a past week that was missed stays missed (not re-added as overdue)
     const plan = recheckWeighIns({ full:true, batchNumber: st.number, oldSheds, fromDate: dateKey(new Date()) }, `Batch #${st.number} saved`);
+    const jb = bjRows ? bjApply(saved) : { jobs:0, days:0, quick:0 };
     persist(); renderAll();
     closeOverlays();
-    const checked = saved.sheds.length ? ` — weigh-ins checked${plan.changes ? ': ' + weighSummary(plan) : ', no changes'}` : '';
-    if(existing) offerUndo(`Batch #${st.number} updated${checked}`, undoSnap);
-    else { showToast(`Batch #${st.number} added${checked}.`); if($('#batchJobsNextBox').checked) openBatchJobs(saved.number); }
+    const parts = [plan.add.length ? `${plan.add.length} weigh-in${plan.add.length === 1 ? '' : 's'}` : '', jb.jobs ? `${jb.jobs} repeat job${jb.jobs === 1 ? '' : 's'}` : '', jb.quick ? `${jb.quick} one-off job${jb.quick === 1 ? '' : 's'}` : ''].filter(Boolean);
+    if(existing) offerUndo(`Batch #${st.number} saved${plan.changes ? ' — weigh-ins: ' + weighSummary(plan) : ''}${jb.jobs || jb.quick ? ' · ' + parts.slice(1).join(', ') : ''}`, undoSnap);
+    else offerUndo(`Batch #${st.number} created${parts.length ? ': ' + parts.join(', ') : ''}`, undoSnap);
   });
 
   $('#addEventBtn').addEventListener('click', ()=>{
@@ -9074,7 +9092,6 @@
     $('#taskDetailModal').classList.remove('open');
     $('#editTaskModal').classList.remove('open');
     $('#batchModal').classList.remove('open');
-    $('#batchJobsModal').classList.remove('open');
     $('#eventModal').classList.remove('open');
     $('#reportModal').classList.remove('open');
     $('#newReportModal').classList.remove('open');
@@ -10206,10 +10223,9 @@
     showToast(count>0 ? `Task updated — ${count} more occurrence(s) added.` : (applyToSeries ? 'Task updated — applied to future occurrences too.' : 'Task updated.'));
   });
   // ==================== BATCH JOBS (2026-12-03) ====================
-  // After a new batch is saved (or Batch jobs… on an existing one), the farm's common repeat jobs are offered.
-  // Nothing goes into the planner until the manager ticks them and taps Add jobs. Each job repeats from its
-  // bird-age day until the batch ends, and follows the batch when its clean-out moves (rep:{batch, age}).
-  // The common one-off jobs can be added to Frequent tasks the same way.
+  // Step 4 of the batch pop-up: the farm's common repeat jobs and ready-made one-off jobs. Nothing goes into
+  // the planner until the batch is saved; then each ticked job repeats from its bird-age day until the batch
+  // ends, and follows the batch when its clean-out moves (rep:{batch, age}). One-offs go into Frequent tasks.
   const BATCH_JOBS = [
     { k:'morts',    name:'Dead birds / mortality',     icon:'🐔', rule:'daily',  age:0,  on:true,  hint:'Pick up and record dead birds in every shed' },
     { k:'readings', name:'Record shed readings',        icon:'📋', rule:'daily',  age:0,  on:true,  hint:'Controller, temperature and water readings' },
@@ -10225,27 +10241,22 @@
     ['Prepare shed for litter','🧺'], ['Check maintenance for today','🔧'],
   ];
   const BJ_RULES = { daily:'Every day', weekdays:'Every weekday', every2days:'Every 2 days', weekly:'Every week', biweekly:'Every 2 weeks' };
-  let bjBatch = null, bjRows = [];
-  function bjExisting(b, name){ const n = name.trim().toLowerCase(); return tasks.some(t=> t.rep && String(t.rep.batch) === String(b.number) && (t.name || '').trim().toLowerCase() === n); }
+  let bjRows = null;
+  function bjExisting(number, name){ const n = name.trim().toLowerCase(); return tasks.some(t=> t.rep && String(t.rep.batch) === String(number) && (t.name || '').trim().toLowerCase() === n); }
   function bjQuickHave(name){ const n = name.toLowerCase(); return frequentTemplates.some(f=> (f.name || '').trim().toLowerCase() === n); }
-  function openBatchJobs(number){
-    const b = batches.find(x=> String(x.number) === String(number)); if(!b) return;
-    closeOverlays();
-    bjBatch = b.number;
-    bjRows = BATCH_JOBS.map(j=> Object.assign({}, j, { have: bjExisting(b, j.name), who: '' })).map(j=> Object.assign(j, { on: j.on && !j.have }));
-    bjRows.quick = COMMON_QUICK.map(([name, icon])=> ({ name, icon, have: bjQuickHave(name), on: !bjQuickHave(name) }));
-    renderBatchJobs();
-    openDrawer('#batchJobsModal');
+  function bjInit(number){
+    const edit = !!batchModalEditing;
+    bjRows = BATCH_JOBS.map(j=> Object.assign({}, j, { have: edit && bjExisting(number, j.name), who: '' })).map(j=> Object.assign(j, { on: j.on && !j.have && !edit }));
+    bjRows.quick = COMMON_QUICK.map(([name, icon])=> ({ name, icon, have: bjQuickHave(name), on: !edit && !bjQuickHave(name) }));
   }
   function bjFirstDate(b, age){ const d = addDaysStr(b.start, age), td = dateKey(new Date()); return d < td ? td : d; }
-  function renderBatchJobs(){
-    const b = batches.find(x=> x.number === bjBatch); if(!b) return;
-    const end = repBatchEnd(b), people = knownPeople();
-    const weighs = tasks.filter(t=> t.source === 'auto-weight' && t.batchNumber === b.number && t.status !== 'done').length;
-    $('#bjSub').textContent = `Batch #${b.number} · ${formatShort(b.start)} – ${formatShort(end || b.end)}`;
+  function renderBwJobs(){
+    const st = batchFormState();
+    if(!bjRows) bjInit(st.number);
+    const b = { number: st.number, start: st.start, sheds: st.sheds }, end = repBatchEnd(b), people = knownPeople();
+    const weighs = st.sheds.reduce((n, sh)=> n + weighWeeks(sh.placement, sh.cleanout), 0);
     const row = (j, i)=>{
-      const id = 'bj' + i, first = bjFirstDate(b, j.age);
-      const over = end && first > end;
+      const id = 'bj' + i, over = !b.start || !end || bjFirstDate(b, j.age) > end;
       return `<div class="bj-row${j.on ? ' on' : ''}${j.have ? ' have' : ''}">
         <label class="bj-tick" for="${id}"><input type="checkbox" id="${id}" data-bj-on="${i}"${j.on ? ' checked' : ''}${j.have || over ? ' disabled' : ''} title="${j.have ? 'Already in the planner for this batch' : 'Add this job'}"><span class="bj-ic" aria-hidden="true">${j.icon}</span>
           <span class="bj-txt"><input type="text" class="bj-name" data-bj-name="${i}" value="${escapeHtmlAttr(j.name)}" maxlength="80" aria-label="Job name" title="The job's name — change it to suit your farm"${j.have ? ' disabled' : ''}><span class="bj-hint">${j.have ? 'Already added for this batch' : over ? 'Starts after the batch ends' : escapeHtml(j.hint)}</span></span></label>
@@ -10257,41 +10268,33 @@
       </div>`;
     };
     const q = bjRows.quick;
-    $('#bjBody').innerHTML = `
-      <div class="bj-weigh"><span class="bj-ic" aria-hidden="true">⚖️</span><div><b>Weigh-ins</b> are already in the planner: every 7 days for each shed until its clean-out${weighs ? ` (${weighs} to come)` : ''}.</div></div>
-      <div class="bm-sec">Repeat jobs for this batch</div>
-      <p class="bj-note">Each job repeats from its start day until the batch's last clean-out (${end ? formatShort(end) : '—'}), and follows the batch if its dates change. Untick what your farm doesn't do.</p>
+    $('#bwJobs').innerHTML = `
+      <div class="bj-weigh"><span class="bj-ic" aria-hidden="true">⚖️</span><div><b>Weigh-ins</b> are added by themselves: every 7 days for each shed until its clean-out (${weighs} in all), each with the Ross 308 target.</div></div>
+      <div class="bm-sec">Repeat jobs</div>
+      <p class="bj-note">Each ticked job repeats from its start day until the batch's last clean-out (${end ? formatShort(end) : '—'}), and follows the batch if its dates change. Untick what your farm doesn't do.</p>
       <div class="bj-list">${bjRows.map(row).join('')}</div>
       <div class="bm-sec">Ready-made one-off jobs</div>
-      <p class="bj-note">Added to <b>Frequent tasks</b>, so you can drop them onto any day.</p>
+      <p class="bj-note">Ticked ones go into <b>Frequent tasks</b>, so you can drop them onto any day.</p>
       <div class="bj-quick">${q.map((x, i)=> `<button type="button" class="bj-chip${x.on ? ' on' : ''}" data-bj-quick="${i}"${x.have ? ' disabled title="Already in your frequent tasks"' : ` aria-pressed="${x.on}" title="${x.on ? 'Leave out' : 'Add to Frequent tasks'}"`}><span aria-hidden="true">${x.icon}</span>${escapeHtml(x.name)}${x.have ? ' ✓' : ''}</button>`).join('')}</div>`;
-    bjCount();
   }
-  function bjCount(){
-    const n = bjRows.filter(j=> j.on && !j.have).length, q = bjRows.quick.filter(x=> x.on && !x.have).length;
-    $('#bjCount').textContent = n || q ? [n ? `${n} repeat job${n === 1 ? '' : 's'}` : '', q ? `${q} one-off job${q === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') : 'Nothing ticked';
-    $('#bjAdd').disabled = !n && !q;
-    $('#bjAdd').textContent = n || q ? 'Add jobs' : 'Add jobs';
-  }
-  $('#bjBody').addEventListener('change', e=>{
-    const t = e.target, d = t.dataset;
+  $('#bwJobs').addEventListener('change', e=>{
+    const t = e.target, d = t.dataset; if(!bjRows) return;
     if(d.bjOn != null){ bjRows[+d.bjOn].on = t.checked; t.closest('.bj-row').classList.toggle('on', t.checked); }
     else if(d.bjRule != null) bjRows[+d.bjRule].rule = t.value;
     else if(d.bjWho != null) bjRows[+d.bjWho].who = t.value;
-    else if(d.bjAge != null){ const n = parseInt(t.value, 10); bjRows[+d.bjAge].age = n >= 0 && n <= 80 ? n : 0; renderBatchJobs(); return; }
-    bjCount();
+    else if(d.bjAge != null){ const n = parseInt(t.value, 10); bjRows[+d.bjAge].age = n >= 0 && n <= 80 ? n : 0; renderBwJobs(); }
   });
-  $('#bjBody').addEventListener('input', e=>{ const d = e.target.dataset; if(d.bjName != null) bjRows[+d.bjName].name = e.target.value; });
-  $('#bjBody').addEventListener('click', e=>{
-    const c = e.target.closest('[data-bj-quick]'); if(!c || c.disabled) return;
-    const x = bjRows.quick[+c.dataset.bjQuick]; x.on = !x.on; c.classList.toggle('on', x.on); c.setAttribute('aria-pressed', x.on); c.title = x.on ? 'Leave out' : 'Add to Frequent tasks'; bjCount();
+  $('#bwJobs').addEventListener('input', e=>{ const d = e.target.dataset; if(bjRows && d.bjName != null) bjRows[+d.bjName].name = e.target.value; });
+  $('#bwJobs').addEventListener('click', e=>{
+    const c = e.target.closest('[data-bj-quick]'); if(!c || c.disabled || !bjRows) return;
+    const x = bjRows.quick[+c.dataset.bjQuick]; x.on = !x.on; c.classList.toggle('on', x.on); c.setAttribute('aria-pressed', x.on); c.title = x.on ? 'Leave out' : 'Add to Frequent tasks';
   });
-  $('#bjAdd').addEventListener('click', ()=>{
-    const b = batches.find(x=> x.number === bjBatch); if(!b) return;
-    const end = repBatchEnd(b), undoSnap = captureUndo();
+  // the saved batch: add the ticked jobs (no undo of its own — the batch save takes one undo for all)
+  function bjApply(b){
+    const end = repBatchEnd(b);
     let jobs = 0, days = 0, quick = 0;
-    bjRows.filter(j=> j.on && !j.have).forEach(j=>{
-      const name = String(j.name || '').trim().replace(/\s+/g, ' ').slice(0, 80); if(!name || bjExisting(b, name)) return;
+    (bjRows || []).filter(j=> j.on && !j.have).forEach(j=>{
+      const name = String(j.name || '').trim().replace(/\s+/g, ' ').slice(0, 80); if(!name || bjExisting(b.number, name)) return;
       const first = bjFirstDate(b, j.age); if(!end || first > end) return;
       const meta = { notes: j.hint };
       if(j.who) meta.assignees = [j.who];
@@ -10301,15 +10304,10 @@
       if(!t.rep) t.rep = { batch: b.number, age, rule: j.rule, to: end };
       jobs++;
     });
-    bjRows.quick.filter(x=> x.on && !x.have).forEach(x=>{ if(bjQuickHave(x.name)) return; frequentTemplates.push({ id: uid(), name: x.name, icon: x.icon }); quick++; });
-    if(!jobs && !quick){ closeOverlays(); return; }
-    addHistory('Batch jobs', `Batch #${b.number}: ${jobs} repeat job${jobs === 1 ? '' : 's'} (${days} days)${quick ? `, ${quick} one-off job${quick === 1 ? '' : 's'} in Frequent tasks` : ''}`);
-    persist(); renderAll(); closeOverlays();
-    offerUndo(`Added ${[jobs ? `${jobs} repeat job${jobs === 1 ? '' : 's'} (${days} days)` : '', quick ? `${quick} one-off job${quick === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ')} for batch #${b.number}`, undoSnap);
-  });
-  $('#bjSkip').addEventListener('click', ()=>{ closeOverlays(); showToast('No jobs added. Open them later from the batch: Batch jobs…'); });
-  $('#closeBatchJobs').addEventListener('click', closeOverlays);
-  $('#batchJobsOpenBtn').addEventListener('click', ()=>{ if(batchModalEditing) openBatchJobs(batchModalEditing); });
+    ((bjRows && bjRows.quick) || []).filter(x=> x.on && !x.have).forEach(x=>{ if(bjQuickHave(x.name)) return; frequentTemplates.push({ id: uid(), name: x.name, icon: x.icon }); quick++; });
+    if(jobs || quick) addHistory('Batch jobs', `Batch #${b.number}: ${jobs} repeat job${jobs === 1 ? '' : 's'} (${days} days)${quick ? `, ${quick} one-off job${quick === 1 ? '' : 's'} in Frequent tasks` : ''}`);
+    return { jobs, days, quick };
+  }
   $('#recreateWeighBtn').addEventListener('click', ()=>{ if(batchModalEditing){ const n = batchModalEditing; closeOverlays(); recreateWeighIns(n); } });
   $('#closeBatchModal').addEventListener('click', closeOverlays);
   $('#batchCancelBtn').addEventListener('click', closeOverlays);
@@ -10614,6 +10612,7 @@
     }, true);   // capture: calendar days and cards stop their clicks from bubbling
     const openPanel = ()=>{ if(BODY.classList.contains('sb-collapsed')) setSidebarCollapsed(false); };
     $('#sbfAddTask').addEventListener('click', ()=> openCreateTaskModal(null));
+    $('#sbfNewBatch').addEventListener('click', ()=> openBatchModal());
     $('#sbfNewAudit').addEventListener('click', ()=> $('#openEventModalBtn').click());
     function arSync(){
       const which = isOpen('#cwSettingsDrawer') ? 'settings' : isOpen('#mlogPage') ? (mlogMode === 'prep' ? 'prep' : 'routine') : isOpen('#reportsDrawer') ? 'maint' : isOpen('#guideModal') ? 'guide' : sbMode;
@@ -10780,9 +10779,6 @@
     $('#cfStaffList').innerHTML = staff.length ? staff.map(n=> `<span class="cf-chip"><span class="ap-dot" style="background:${colorForAssignee(n)}"></span>${escapeHtml(n)}<button type="button" data-cf-staff-del="${escapeHtmlAttr(n)}" aria-label="Remove ${escapeHtmlAttr(n)}" title="Remove ${escapeHtmlAttr(n)}">✕</button></span>`).join('') : '<span class="st-hint">No staff added yet.</span>';
     const sheds = farmSheds();
     $('#cfShedList').innerHTML = sheds.length ? sheds.map(n=> `<span class="cf-chip">Shed ${escapeHtml(n)}<button type="button" data-cf-shed-del="${escapeHtmlAttr(n)}" aria-label="Remove shed ${escapeHtmlAttr(n)}" title="Remove shed ${escapeHtmlAttr(n)}">✕</button></span>`).join('') : '<span class="st-hint">No sheds added yet.</span>';
-    const list = batches.slice().sort((a, b)=> String(b.start || '').localeCompare(String(a.start || '')));
-    $('#cfBatchList').innerHTML = (list.length ? list.map(b=> `<button type="button" class="cf-batch" data-cf-batch="${escapeHtmlAttr(b.number)}" title="Edit batch #${escapeHtmlAttr(b.number)}"><b>Batch #${escapeHtml(b.number)}</b><span>${(b.sheds || []).length} shed${(b.sheds || []).length === 1 ? '' : 's'} · ${b.start ? formatShort(b.start) : '—'} – ${b.end ? formatShort(b.end) : '—'}</span><span class="cf-go">Edit ›</span></button>`).join('')
-        : '<div class="st-row"><span class="st-hint">No batches yet. Add your first batch: its number, how many sheds, and each shed\'s chicks-in and clean-out days.</span></div>');
     const farms = window.CWFarms ? CWFarms.list() : [];
     const cur = ghPath ? ghPath.replace(/\.json$/, '') : '';
     $('#cfFarmList').innerHTML = farms.map(f=> `<div class="st-row cf-farm${f.slug === cur ? ' on' : ''}"><div class="st-row-text"><span class="st-label">${escapeHtml(f.name)}</span><span class="st-hint">${f.shared ? 'Shared' : 'This device only'}${f.slug === cur ? ' · open now' : ''}</span></div>${f.slug === cur ? '<span class="st-badge on">Open</span>' : `<button type="button" class="st-btn" data-cf-open="${escapeHtmlAttr(f.slug)}">Open</button>`}</div>`).join('');
@@ -10824,8 +10820,6 @@
   $('#cfShedInput').addEventListener('keydown', e=>{ if(e.key === 'Enter'){ e.preventDefault(); cfAddShed(); } });
   $('#cfShedList').addEventListener('click', e=>{ const b = e.target.closest('[data-cf-shed-del]'); if(!b) return; const n = b.dataset.cfShedDel;
     settings.sheds = farmSheds().filter(x=> x !== n); persist(); cfRender(); renderAll(); showToast(`Shed ${n} removed from the list. Batches that use it keep it.`); });
-  $('#cfAddBatch').addEventListener('click', ()=> openBatchModal(null));
-  $('#cfBatchList').addEventListener('click', e=>{ const b = e.target.closest('[data-cf-batch]'); if(!b) return; const bt = batches.find(x=> String(x.number) === b.dataset.cfBatch); if(bt) openBatchModal(bt); });
   $('#cfFarmList').addEventListener('click', e=>{ const b = e.target.closest('[data-cf-open]'); if(!b) return; flushAllPending(); CWFarms.open(b.dataset.cfOpen); });
   $('#cfAddFarm').addEventListener('click', ()=>{ closeOverlays(); openWelcome(true); });
   $('#cfRemoveFarm').addEventListener('click', ()=>{
