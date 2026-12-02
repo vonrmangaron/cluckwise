@@ -22,6 +22,7 @@ const settings = async (p, pg) => { await click(p, '#cwSettingsBtn'); await slee
   const pick = await A.evaluate(() => [...document.querySelectorAll('#bmShedPick .bm-pick-chip')].map(c => c.textContent + (c.classList.contains('on') ? '*' : '')));
   ok(pick.join() === 'Shed 1*,Shed 2*,Shed 3*,Shed 4*', 'new batch: the farm sheds are offered, all ticked: ' + pick.join(' '));
   ok(await A.evaluate(() => document.getElementById('batchBreedInput').value) === 'Ross 308', 'breed starts as Ross 308');
+  ok(await A.evaluate(() => { const l = document.getElementById('batchJobsNext'); return !l.hidden && l.offsetParent !== null && document.getElementById('batchJobsNextBox').checked; }), 'new batch form shows "Choose batch jobs next", ticked');
   await set(A, '#batchNumberInput', '301');
   await set(A, '#shedInputsContainer .bm-shed-row:nth-of-type(2) .shed-date-input', D(-10));
   const co1 = await A.evaluate(() => document.querySelector('#shedInputsContainer .bm-shed-row .shed-cleanout-input').value);

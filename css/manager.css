@@ -5053,3 +5053,10 @@ body.theme-dark .sh-err{ color:#FF8A6B !important; }
     .bj-opts .bj-age{ grid-column:1 / -1; grid-row:2; }
     .bj-opts select{ padding:0 24px 0 10px !important; }
   }
+
+  .bm-jobs-next{ display:flex; align-items:flex-start; gap:10px; padding:10px 12px; border:1px solid var(--primary); border-radius:10px; background:var(--primary-soft); color:var(--primary-dark); cursor:pointer; }
+  .bm-jobs-next[hidden]{ display:none; }
+  .bm-jobs-next input{ width:18px; height:18px; margin:1px 0 0; flex-shrink:0; accent-color:var(--primary); }
+  .bm-jobs-next svg{ flex-shrink:0; margin-top:1px; }
+  .bm-jobs-next span{ display:flex; flex-direction:column; gap:2px; font-size:13px; }
+  .bm-jobs-next small{ font-size:12px; font-weight:500; color:var(--ink); opacity:.8; line-height:1.4; }

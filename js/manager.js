@@ -981,6 +981,7 @@
       $('#batchModalSub').textContent = !b ? 'A new batch shows in orange while it runs' : (running ? `Running · day ${batchAgeOn(b, today)}` : `Finished ${formatFull(b.end)}`); }
     $('#addBatchBtn').textContent = b ? 'Save changes' : 'Add batch';
     $('#batchWeighReset').hidden = !b;
+    $('#batchJobsNext').hidden = !!b; $('#batchJobsNextBox').checked = true;
     $('#batchExistingNote').style.display = 'none';
     const num = $('#batchNumberInput');
     num.value = b ? b.number : '';
@@ -2920,7 +2921,7 @@
     if(isDay === 0 && (kind === 'clear' || kind === 'mostlyClear')) return ['🌙', label];
     return [icon, label];
   }
-  const APP_VERSION = '1.1.0';
+  const APP_VERSION = '1.1.1';
   const WX_TTL = 30 * 60 * 1000;
   let weatherData = null;
   let weatherFetchInFlight = false;
@@ -6575,6 +6576,7 @@
     const note = $('#batchExistingNote');
     if(existing){
       $('#batchModalTitle').textContent = `Edit Batch #${number}`;
+      $('#batchJobsNext').hidden = true;
       $('#addBatchBtn').textContent = 'Save changes';
       note.style.display = 'block';
       note.textContent = `Batch #${number} already exists (${formatFull(existing.start)} – ${formatFull(existing.end)}). Saving will update it.`;
@@ -6591,6 +6593,7 @@
     } else {
       $('#batchModalTitle').textContent = 'Add batch';
       $('#addBatchBtn').textContent = 'Add batch';
+      $('#batchJobsNext').hidden = false;
       note.style.display = 'none';
     }
   });
@@ -6611,7 +6614,7 @@
     closeOverlays();
     const checked = saved.sheds.length ? ` — weigh-ins checked${plan.changes ? ': ' + weighSummary(plan) : ', no changes'}` : '';
     if(existing) offerUndo(`Batch #${st.number} updated${checked}`, undoSnap);
-    else { showToast(`Batch #${st.number} added${checked}.`); openBatchJobs(saved.number); }
+    else { showToast(`Batch #${st.number} added${checked}.`); if($('#batchJobsNextBox').checked) openBatchJobs(saved.number); }
   });
 
   $('#addEventBtn').addEventListener('click', ()=>{
