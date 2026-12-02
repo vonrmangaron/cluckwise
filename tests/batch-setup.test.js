@@ -90,6 +90,33 @@ const data = p => p.evaluate(() => TaskStore.get(CWStore.getItem('farm')).data);
   const ed = await A.evaluate(() => ({ have: document.querySelectorAll('#bwJobs .bj-row.have').length, ticked: document.querySelectorAll('#bwJobs .bj-row input[type=checkbox]:checked').length, re: !document.getElementById('batchWeighReset').hidden }));
   ok(ed.have === 3 && ed.ticked === 0 && ed.re, 'editing step 4: 3 jobs already added, nothing new ticked, Re-create weigh-ins there');
   await click(A, '#batchCancelBtn'); await sleep(300);
+  // ── One shed placed is enough; the others get a reminder ──
+  await A.evaluate(() => document.getElementById('sbfNewBatch').click()); await sleep(400);
+  await set(A, '#batchNumberInput', '303'); await click(A, '#bwNext'); await sleep(200);
+  await A.evaluate(() => ['3', '4'].forEach(n => document.querySelector(`#bmShedPick [data-bm-shed="${n}"]`).click())); await click(A, '#bwNext'); await sleep(300);
+  s = await state(A);
+  ok(!s.next && /at least one shed/.test(s.err), 'no chicks-in at all: Next waits (' + s.err + ')');
+  await set(A, row(1) + ' .shed-date-input', D(70)); await sleep(150);
+  s = await state(A);
+  const warn = await A.evaluate(() => { const w = document.getElementById('bwUnplaced'); return w.hidden ? '' : w.innerText; });
+  ok(s.next && /Shed 2 has no chicks-in date yet/.test(warn), 'one shed placed: Next on, note says Shed 2 has no chicks-in yet');
+  await A.screenshot({ path: __dirname + '/shots/48-one-shed.png' });
+  await click(A, '#bwNext'); await sleep(200); await click(A, '#bwNext'); await sleep(300);
+  ok(/Shed 2 has no chicks-in date yet/.test(await A.evaluate(() => document.getElementById('bwReview').innerText)), 'Check step repeats the reminder');
+  await click(A, '#addBatchBtn'); await sleep(800);
+  let d3 = await data(A), b303 = d3.batches.find(x => x.number === '303');
+  const w303 = d3.tasks.filter(t => t.source === 'auto-weight' && t.batchNumber === '303');
+  ok(b303 && b303.start === D(70) && b303.sheds.find(x => x.shed === '2').placement === '' && w303.length && w303.every(t => t.shedNum === '1'), `batch 303 created from Shed 1 (${w303.length} weigh-ins, all Shed 1); Shed 2 waiting`);
+  const bell = await A.evaluate(() => { document.getElementById('overdueBtn') && 0; const el = document.getElementById('notifIssues'); return { badge: (document.getElementById('overdueBadge') || {}).textContent, chip: [...document.querySelectorAll('#batchesList .batch-needs-cleanout')].map(x => x.textContent).join() }; });
+  ok(/Shed 2: no chicks-in yet/.test(bell.chip) && Number(bell.badge) >= 1, 'reminder on the batch list (' + bell.chip + ') and on the bell (' + bell.badge + ')');
+  // the reminder opens the batch at step 3; adding the date clears it and adds Shed 2's weigh-ins
+  await A.evaluate(() => [...document.querySelectorAll('#batchesList .batch-needs-cleanout')].find(x => /Shed 2/.test(x.textContent)).click()); await sleep(400);
+  ok((await state(A)).step === 3, 'tapping the reminder opens the batch at Dates & birds');
+  await set(A, row(2) + ' .shed-date-input', D(72)); await click(A, '#addBatchBtn'); await sleep(800);
+  d3 = await data(A);
+  const w2 = d3.tasks.filter(t => t.source === 'auto-weight' && t.batchNumber === '303' && t.shedNum === '2');
+  const chip2 = await A.evaluate(() => [...document.querySelectorAll('#batchesList .batch-needs-cleanout')].map(x => x.textContent).join());
+  ok(w2.length && !/no chicks-in/.test(chip2), `date added: Shed 2 gets ${w2.length} weigh-ins and the reminder is gone`);
   // ── Guide ──
   await click(A, '[data-ar="guide"]'); await sleep(800);
   const g = await A.evaluate(() => document.getElementById('guideModal').innerText);

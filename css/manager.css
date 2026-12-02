@@ -5136,3 +5136,7 @@ body.theme-dark .sh-err{ color:#FF8A6B !important; }
   .bw-body{ flex:1 1 auto; }
   .bw .bm-sec{ margin-top:8px; }
   #bwJobs{ display:flex; flex-direction:column; gap:8px; }
+
+  .bw-warn{ margin:0; padding:10px 12px; border-radius:10px; background:var(--primary-soft); border:1px solid var(--primary); color:var(--ink); font-size:13px; line-height:1.45; }
+  .bw-warn[hidden]{ display:none; }
+  .bw-warn b{ color:var(--primary-dark); }

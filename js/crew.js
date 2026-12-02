@@ -417,7 +417,7 @@
     const icon = (isDay === 0 && (kind === 'clear' || kind === 'mostlyClear')) ? '🌙' : WX_ICONS[kind];
     return [icon, t('wx_' + kind)];
   }
-  const APP_VERSION = '1.2.0';
+  const APP_VERSION = '1.2.1';
   const WX_TTL = 30 * 60 * 1000;
   let weatherData = null;
   let weatherFetchInFlight = false;

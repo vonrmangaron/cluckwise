@@ -56,7 +56,7 @@ Open the **Batch** page (left rail, or Menu on a phone) and tap **New batch**. I
 
 1. **Batch:** the batch number and breed (Ross 308 to start with).
 2. **Sheds:** tap the sheds in this batch. (Add your farm's sheds first in Settings › Farm & staff.)
-3. **Dates & birds:** each shed's chicks-in day and birds placed. The clean-out day fills in by itself (chicks-in + the farm's *Clean-out after* days) and you can change it. **Same chicks-in for all**, **Stagger 1 day per shed** and **Same birds for all** fill the rows quickly.
+3. **Dates & birds:** each shed's chicks-in day and birds placed. Only one shed needs its chicks-in day for the batch to start; a shed still waiting for chicks gets a reminder on the bell and the batch list until its date is in, and its weigh-ins start then. The clean-out day fills in by itself (chicks-in + the farm's *Clean-out after* days) and you can change it. **Same chicks-in for all**, **Stagger 1 day per shed** and **Same birds for all** fill the rows quickly.
 4. **Jobs:** the farm's common repeat jobs (dead birds, shed readings, water meter, order feed, and more) and ready-made one-off jobs for Frequent tasks. Tick what your farm does. Each repeat job runs until the batch's last clean-out and follows the batch if its dates change.
 5. **Check:** everything on one page. Tap **Create batch**.
 

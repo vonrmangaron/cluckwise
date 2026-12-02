@@ -776,7 +776,7 @@
     const eff = t=> plan.adopt.has(t.id) ? Object.assign({}, t, plan.adopt.get(t.id)) : t;
     const oldPlacement = new Map((opts.oldSheds||[]).map(sh=> [String(sh.shed), sh.placement]));
     scope.forEach(b=>{
-      const shedMap = new Map((b.sheds||[]).map(sh=> [String(sh.shed), sh]));
+      const shedMap = new Map((b.sheds||[]).filter(sh=> sh.placement).map(sh=> [String(sh.shed), sh]));   // a shed with no chicks-in yet gets no weigh-ins
       const groups = new Map();
       taskList.map(eff).filter(t=> t.source==='auto-weight' && t.batchNumber===b.number).forEach(t=>{
         const d = weighDayAge(t);
@@ -933,15 +933,18 @@
     if(!number) errs[1] = 'Type the batch number.';
     else if(!batchModalEditing && batches.some(b=> String(b.number) === number)) errs[1] = `Batch #${number} already exists. Edit it from the batch list (✎).`;
     if(!sheds.length) errs[2] = 'Pick at least one shed.';
+    // 2026-12-03: one shed with a chicks-in date is enough — the batch starts with it; the rest can wait (reminder)
+    if(sheds.length && !sheds.some(sh=> sh.placement)) errs[3] = `Add the chicks-in date for at least one shed${sheds[0] ? ' (e.g. Shed ' + sheds[0].shed + ')' : ''}.`;
     for(const sh of sheds){
-      if(!sh.placement){ errs[3] = `Shed ${sh.shed} needs its chicks-in date.`; break; }
+      if(!sh.placement){ if(sh.cleanout && sh.auto === false && !errs[3]) errs[3] = `Shed ${sh.shed}: add its chicks-in date, or clear its clean-out.`; continue; }
       if(!sh.cleanout){ errs[3] = `Shed ${sh.shed} needs a clean-out date.`; break; }
       if(sh.cleanout < sh.placement){ errs[3] = `Shed ${sh.shed}: clean-out can't be before chicks-in.`; break; }
       if(sh.birds !== '' && !(Number(sh.birds) >= 0)){ errs[3] = `Shed ${sh.shed}: birds placed must be a number.`; break; }
     }
     const end = sheds.map(sh=> sh.cleanout).filter(Boolean).sort().pop() || '';
     const error = errs[1] || errs[2] || errs[3] || '';
-    return { number, start, end, sheds, errs, error, breed: $('#batchBreedInput').value.trim().slice(0, 40), color: $('#batchColorInput').value, withChecklist: $('#batchChecklistBox').checked };
+    const unplaced = sheds.filter(sh=> !sh.placement).map(sh=> String(sh.shed));
+    return { number, start, end, sheds, errs, error, unplaced, breed: $('#batchBreedInput').value.trim().slice(0, 40), color: $('#batchColorInput').value, withChecklist: $('#batchChecklistBox').checked };
   }
   function refreshBatchForm(){
     const st = batchFormState();
@@ -951,6 +954,9 @@
     });
     $('#batchStartInput').value = st.start; $('#batchEndInput').value = st.end;
     const birds = st.sheds.reduce((n, sh)=> n + (Number(sh.birds) || 0), 0);
+    const wn = $('#bwUnplaced');
+    if(wn){ const u = st.sheds.some(sh=> sh.placement) ? st.unplaced : []; wn.hidden = !u.length;
+      wn.innerHTML = u.length ? `<b>${u.length === 1 ? 'Shed ' + escapeHtml(u[0]) + ' has' : 'Sheds ' + u.map(escapeHtml).join(', ') + ' have'} no chicks-in date yet.</b> That's fine — the batch starts with the sheds that have one. You'll get a reminder on the bell and the batch list until ${u.length === 1 ? 'it has' : 'they have'} a date; ${u.length === 1 ? 'it gets' : 'they get'} weigh-ins once ${u.length === 1 ? 'it does' : 'they do'}.` : ''; }
     $('#batchEndHint').textContent = st.start && st.end ? `Batch runs ${formatShort(st.start)} – ${formatShort(st.end)}${birds ? ' · ' + birds.toLocaleString() + ' birds placed' : ''}.` : '';
     $('#bmShedsSub').textContent = `Clean-out fills in ${cleanoutDays()} days after chicks-in; change it if a shed is different. Weigh-ins are added every 7 days until each clean-out.`;
     const pv = $('#batchWeighPreview');
@@ -1011,6 +1017,7 @@
         ${jobs.map(j=> `<li>${j.icon} ${escapeHtml(j.name)} · ${BJ_RULES[j.rule].toLowerCase()} from day ${j.age}${j.who ? ' · ' + escapeHtml(j.who) : ''}</li>`).join('')}
         ${quick.length ? `<li>⭐ ${quick.length} one-off job${quick.length === 1 ? '' : 's'} into Frequent tasks</li>` : ''}
         ${!jobs.length && !quick.length ? '<li class="bw-muted">No other jobs ticked.</li>' : ''}</ul></div>
+      ${st.unplaced.length && !st.error ? `<p class="bw-warn">⚠️ ${st.unplaced.length === 1 ? 'Shed ' + escapeHtml(st.unplaced[0]) + ' has' : 'Sheds ' + st.unplaced.map(escapeHtml).join(', ') + ' have'} no chicks-in date yet. A reminder stays on the bell until you add ${st.unplaced.length === 1 ? 'it' : 'them'} (✎ on the batch, step 3).</p>` : ''}
       ${st.error ? `<p class="bm-error">${escapeHtml(st.error)}</p>` : `<p class="bw-ok">${batchModalEditing ? 'Tap Save changes to keep this.' : 'Tap Create batch to save it. Nothing is in the planner until then.'}</p>`}`;
   }
   function openBatchModal(b){
@@ -1028,8 +1035,8 @@
     $('#batchBreedInput').value = b ? (b.breed || 'Ross 308') : 'Ross 308';
     $('#batchChecklistBox').checked = false;
     if(b) $('#batchColorInput').value = colorForBatchNumber(b.number); else updateBatchColorDefault();
-    const legacy = !!b && (b.sheds||[]).some(sh=> !sh.cleanout);
-    const sheds = b ? (b.sheds||[]).map(sh=> ({ ...sh, cleanout: sh.cleanout || b.end })) : [];
+    const legacy = !!b && (b.sheds||[]).some(sh=> sh.placement && !sh.cleanout);
+    const sheds = b ? (b.sheds||[]).map(sh=> ({ ...sh, cleanout: sh.cleanout || (sh.placement ? b.end : '') })) : [];
     // a new batch starts with every farm shed ticked
     bmPicked = b ? sheds.map(sh=> String(sh.shed)) : farmSheds().map(String);
     $('#shedCountInput').value = sheds.length || '';
@@ -2572,6 +2579,15 @@
     const box = $('#notifIssues'); if(!box) return;
     const iss = issueCounts();
     box.innerHTML = '';
+    batchNotices().forEach(x=>{
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'notif-issue prep';
+      b.innerHTML = '<span class="ni-ic">🐣</span><span class="ni-text"><b></b><small></small></span><span class="ni-go">›</span>';
+      b.querySelector('b').textContent = `Batch #${x.b.number}: ${x.sheds.length === 1 ? 'Shed ' + x.sheds[0] + ' has' : 'Sheds ' + x.sheds.join(', ') + ' have'} no chicks-in date`;
+      b.querySelector('small').textContent = 'Tap to add it. Weigh-ins start once the date is in.';
+      b.title = 'Open the batch at Dates & birds';
+      b.addEventListener('click', ()=>{ closeOverlays(); openBatchModal(x.b); bwShow(3); });
+      box.appendChild(b);
+    });
     prepNotices().forEach(c=>{
       const b = document.createElement('button'); b.type = 'button'; b.className = 'notif-issue prep';
       b.innerHTML = '<span class="ni-ic">🏁</span><span class="ni-text"><b></b><small></small></span><span class="ni-go">›</span>';
@@ -2596,7 +2612,7 @@
     const overdueN = settings.notifOverdue === false ? 0 : tasks.filter(t=> t.status!=='done' && t.date && t.date < todayKey).length;
     const iss = issueCounts();
     // one notification per past-due task, plus one for open issues and a separate one for urgent issues
-    const count = overdueN + (iss.open ? 1 : 0) + (iss.urgent ? 1 : 0) + prepNotices().length;
+    const count = overdueN + (iss.open ? 1 : 0) + (iss.urgent ? 1 : 0) + prepNotices().length + batchNotices().length;
     const badge = $('#overdueBadge');
     if(badge){ badge.textContent = count > 99 ? '99+' : count; badge.classList.toggle('hidden', count===0); }
     const fabBadge = $('#fabNotifBadge');
@@ -2960,7 +2976,7 @@
     if(isDay === 0 && (kind === 'clear' || kind === 'mostlyClear')) return ['🌙', label];
     return [icon, label];
   }
-  const APP_VERSION = '1.2.0';
+  const APP_VERSION = '1.2.1';
   const WX_TTL = 30 * 60 * 1000;
   let weatherData = null;
   let weatherFetchInFlight = false;
@@ -3899,10 +3915,11 @@
           <span class="b-actions"><button class="edit-batch" title="Edit" aria-label="Edit batch #${escapeHtmlAttr(b.number)}">✎</button><button class="remove-batch" title="Remove batch" aria-label="Remove batch #${escapeHtmlAttr(b.number)}">✕</button></span>
         </div>
         <div class="b-range" title="${formatFull(b.start)} – ${formatFull(b.end)}">${bSub}</div>
-        ${(b.sheds||[]).some(sh=> !sh.cleanout) ? '<button type="button" class="sb-chip warn batch-needs-cleanout">Needs cleanout date</button>' : ''}`;
+        ${(b.sheds||[]).some(sh=> !sh.placement) && bState !== 'ended' ? `<button type="button" class="sb-chip warn batch-needs-cleanout" title="Add the chicks-in date">${(()=>{ const u = b.sheds.filter(sh=> !sh.placement).map(sh=> sh.shed); return (u.length === 1 ? 'Shed ' + escapeHtml(u[0]) : 'Sheds ' + u.map(escapeHtml).join(', ')) + ': no chicks-in yet'; })()}</button>`
+          : (b.sheds||[]).some(sh=> sh.placement && !sh.cleanout) ? '<button type="button" class="sb-chip warn batch-needs-cleanout">Needs cleanout date</button>' : ''}`;
       row.querySelector('.edit-batch').addEventListener('click', ()=> openBatchModal(b));
       const needs = row.querySelector('.batch-needs-cleanout');
-      if(needs) needs.addEventListener('click', ()=> openBatchModal(b));
+      if(needs) needs.addEventListener('click', ()=>{ openBatchModal(b); bwShow(3); });
       row.querySelector('.remove-batch').addEventListener('click', function(){
         if(this.dataset.pending!=='true'){
           this.dataset.pending = 'true';
@@ -6632,7 +6649,7 @@
     closeOverlays();
     const parts = [plan.add.length ? `${plan.add.length} weigh-in${plan.add.length === 1 ? '' : 's'}` : '', jb.jobs ? `${jb.jobs} repeat job${jb.jobs === 1 ? '' : 's'}` : '', jb.quick ? `${jb.quick} one-off job${jb.quick === 1 ? '' : 's'}` : ''].filter(Boolean);
     if(existing) offerUndo(`Batch #${st.number} saved${plan.changes ? ' — weigh-ins: ' + weighSummary(plan) : ''}${jb.jobs || jb.quick ? ' · ' + parts.slice(1).join(', ') : ''}`, undoSnap);
-    else offerUndo(`Batch #${st.number} created${parts.length ? ': ' + parts.join(', ') : ''}`, undoSnap);
+    else offerUndo(`Batch #${st.number} created${parts.length ? ': ' + parts.join(', ') : ''}${st.unplaced.length ? ` · ${st.unplaced.length === 1 ? 'Shed ' + st.unplaced[0] : 'Sheds ' + st.unplaced.join(', ')} still need${st.unplaced.length === 1 ? 's' : ''} chicks-in` : ''}`, undoSnap);
   });
 
   $('#addEventBtn').addEventListener('click', ()=>{
@@ -7057,6 +7074,11 @@
 
   // ----- Shed preparation board (under Routine) -----
   let mlogMode = 'routine', prepPhoneShed = null, prepTaskFor = null, prepTaskRep = false, prepTaskKind = 'task', prepTaskKindLast = 'task';
+  // Sheds in a running or coming batch with no chicks-in date yet (2026-12-03): a reminder on the bell and the batch list
+  function batchNotices(){
+    const td = dateKey(new Date());
+    return batches.filter(b=> !b.end || b.end >= td).map(b=> ({ b, sheds: (b.sheds || []).filter(sh=> !sh.placement).map(sh=> String(sh.shed)) })).filter(x=> x.sheds.length);
+  }
   function prepNotices(){ return shedPrep.filter(c=> c.auto && !c.seen && !c.archived && !prepPlaced(c)); }
   function syncPrepChrome(){
     const open = prepOpenList().length;
@@ -9176,7 +9198,7 @@
     }
     syncViewButtons(); renderAll();
   });
-  $('#navBatchBtn').addEventListener('click', ()=>{ const cb = currentOrNextBatch(); if(cb) openBatchInfo(cb.number); else { closeOverlays(); showToast('No batch yet — add one in Manage farm.'); } });
+  $('#navBatchBtn').addEventListener('click', ()=>{ const cb = currentOrNextBatch(); if(cb) openBatchInfo(cb.number); else { closeOverlays(); showToast('No batch yet — tap New batch on the Batch page.'); } });
   // Menu's Light / Dark switch and its Settings button
   const pmThemeSync = ()=>{ const dark = BODY.classList.contains('theme-dark'); BODY.querySelectorAll('[data-pm-theme]').forEach(b=>{ const on = (b.dataset.pmTheme === 'dark') === dark; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }); };
   BODY.querySelectorAll('[data-pm-theme]').forEach(b=> b.addEventListener('click', ()=>{ if((b.dataset.pmTheme === 'dark') !== BODY.classList.contains('theme-dark')) $('#moreThemeToggleBtn').click(); setTimeout(pmThemeSync, 30); }));

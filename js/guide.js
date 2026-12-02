@@ -243,7 +243,7 @@
       else if(sh.placement && sh.placement > td) put(n, { chicks: sh.placement });
       else put(n, {});
     });
-    next.forEach(b=> (b.sheds || []).forEach(sh=>{ const n = num(sh.shed); if(n == null) return; const cur = out[n];
+    next.forEach(b=> (b.sheds || []).forEach(sh=>{ const n = num(sh.shed); if(n == null || !sh.placement) return; const cur = out[n];
       if(!cur) put(n, { chicks: sh.placement || b.start }); else if(cur.age == null && !cur.chicks) put(n, { chicks: sh.placement || b.start }); }));
     return Object.values(out).sort((a, b)=> a.n - b.n);
   }
