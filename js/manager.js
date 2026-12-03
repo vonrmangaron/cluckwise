@@ -3005,7 +3005,7 @@
     if(isDay === 0 && (kind === 'clear' || kind === 'mostlyClear')) return ['🌙', label];
     return [icon, label];
   }
-  const APP_VERSION = '1.3.0';
+  const APP_VERSION = '1.4.0';
   const WX_TTL = 30 * 60 * 1000;
   let weatherData = null;
   let weatherFetchInFlight = false;
@@ -9057,8 +9057,9 @@
   let fkInfo = null, fkLoading = false;
   const FK_TEXT = { wrong:'Incorrect password.', left:'{n} attempts remaining.', left1:'1 attempt remaining.', wait:'Too many incorrect attempts. Please try again in {m} minutes.', wait1:'Too many incorrect attempts. Please try again in 1 minute.', noSetup:'There is no shared farm with that name. Check the spelling.', offline:'Unable to connect. Check your connection and try again.' };
   function fkSignedIn(){ return !!(window.FarmKey && ghFarmName && fkInfo && fkInfo.setup && FarmKey.get(ghFarmName, 'manager')); }
-  function fkPromptSignIn(j){
-    if(!ghFarmName || !window.FarmKey) return;
+  async function fkPromptSignIn(j){
+    if(!ghFarmName || !window.FarmKey || dzDeleting) return;
+    if(j && j.noFarm && await dzCheckGone()) return;
     FarmKey.prompt({ title:`Sign in to ${ghFarmName}`,
       text: j && j.needKey ? 'This farm is locked. Enter the manager password once on this device to keep syncing.' : j && j.signedOut ? 'This device was signed out of the farm. Enter the manager password to sync again.' : 'This farm now uses passwords. Enter the manager password once on this device.',
       label:'Manager password', button:'Sign in', later: j ? null : 'Later',
@@ -10833,6 +10834,9 @@
     const farms = window.CWFarms ? CWFarms.list() : [];
     const cur = ghPath ? ghPath.replace(/\.json$/, '') : '';
     $('#cfFarmList').innerHTML = farms.map(f=> `<div class="st-row cf-farm${f.slug === cur ? ' on' : ''}"><div class="st-row-text"><span class="st-label">${escapeHtml(f.name)}</span><span class="st-hint">${f.shared ? 'Shared' : 'This device only'}${f.slug === cur ? ' · open now' : ''}</span></div>${f.slug === cur ? '<span class="st-badge on">Open</span>' : `<button type="button" class="st-btn" data-cf-open="${escapeHtmlAttr(f.slug)}">Open</button>`}</div>`).join('');
+    // Danger zone: only a shared farm this device is signed in to as its manager
+    const canDelete = cfShared() && !!ghFarmName && !!(window.FarmKey && FarmKey.get(ghFarmName, 'manager'));
+    $('#cfDanger').hidden = !canDelete; if(canDelete) $('#cfDangerName').textContent = farmLabel();
     $('#cfRemoveHint').textContent = cfShared() ? 'The farm stays shared on the server; only this device forgets it. You can join it again with the manager password.' : 'Everything this farm has on this device is deleted. Download a backup first if you want to keep it.';
   }
   ['cfFarmName','cfManager','cfCleanDays'].forEach(id=> $('#' + id).addEventListener('input', cfSaveBar));
@@ -10881,6 +10885,64 @@
     if(shared && window.FarmKey){ try{ FarmKey.action('leave', { farm: ghFarmName }); }catch(e){} FarmKey.set(ghFarmName, 'manager', null); }
     CWFarms.remove(slug); location.reload();
   });
+  // ── Delete this farm (2026-12-03). The server deletes only the farm this device's manager key belongs to,
+  //    after checking that farm's manager password and its name typed out. ──
+  let dzBusy = false, dzDeleting = false, dzMode = 'ask';
+  const dzSlug = ()=> CWFarms.slugify(ghFarmName || '');   // the farm's name on the server ("demo-test-farm")
+  function dzOpen(mode){
+    dzMode = mode || 'ask';
+    const ask = dzMode === 'ask';
+    $('#dzTitle').textContent = ask ? 'Delete this farm?' : 'This farm was deleted';
+    $('#dzAsk').hidden = !ask; $('#dzGone').hidden = ask;
+    $('#dzGo').hidden = !ask; $('#dzForget').hidden = ask; $('#dzCancel').hidden = !ask;
+    document.querySelectorAll('#dzOverlay .dz-farm').forEach(x=> x.textContent = dzSlug());
+    $('#dzName').value = ''; $('#dzPw').value = ''; $('#dzErr').hidden = true; dzCheck();
+    $('#dzOverlay').hidden = false;
+    setTimeout(()=> (ask ? $('#dzName') : $('#dzForget')).focus(), 50);
+  }
+  function dzClose(){ if(dzBusy) return; $('#dzOverlay').hidden = true; }
+  function dzCheck(){ $('#dzGo').disabled = dzBusy || !dzSlug() || CWFarms.slugify($('#dzName').value) !== dzSlug() || !$('#dzPw').value; }
+  function dzErr(msg){ $('#dzErr').textContent = msg; $('#dzErr').hidden = false; }
+  function dzForgetHere(note){
+    const slug = ghPath.replace(/\.json$/, '');
+    try{ FarmKey.set(ghFarmName, 'manager', null); FarmKey.set(ghFarmName, 'worker', null); }catch(e){}
+    try{ CWStore.removeItem(crewPwKey()); }catch(e){}
+    CWFarms.remove(slug);
+    if(note) try{ CWStore.setItem('flash', note); }catch(e){}
+    location.reload();
+  }
+  async function dzDelete(){
+    if(dzBusy || $('#dzGo').disabled) return;
+    if(!navigator.onLine){ dzErr('Unable to connect. Deleting a farm needs internet.'); return; }
+    dzBusy = true; dzDeleting = true; dzCheck(); $('#dzGo').textContent = 'Deleting…'; $('#dzErr').hidden = true;
+    const name = dzSlug();
+    let r;
+    try{ r = await FarmKey.action('manage', { farm: name, op:'deleteFarm', confirm: $('#dzName').value, password: $('#dzPw').value }); }
+    finally{ dzBusy = false; $('#dzGo').textContent = 'Delete farm'; }
+    const j = r && r.j;
+    if(j && j.ok && j.deleted === name){ dzForgetHere(`${name} was deleted for everyone.`); return; }
+    dzDeleting = false; dzCheck();
+    if(!r || !r.status) return dzErr('Unable to connect. Check your connection and try again.');
+    if(j && j.wrongPassword){ $('#dzPw').value = ''; dzCheck(); $('#dzPw').focus(); return dzErr(j.error || 'Incorrect password.'); }
+    dzErr((j && j.error) || "The farm couldn't be deleted. Try again.");
+  }
+  $('#cfDeleteFarm').addEventListener('click', ()=> dzOpen('ask'));
+  $('#dzName').addEventListener('input', dzCheck);
+  $('#dzPw').addEventListener('input', dzCheck);
+  $('#dzPw').addEventListener('keydown', e=>{ if(e.key === 'Enter'){ e.preventDefault(); dzDelete(); } });
+  $('#dzGo').addEventListener('click', dzDelete);
+  $('#dzCancel').addEventListener('click', dzClose);
+  $('#dzForget').addEventListener('click', ()=> dzForgetHere(''));
+  $('#dzBackup').addEventListener('click', ()=> $('#csBackupDl').click());
+  $('#dzOverlay').addEventListener('click', e=>{ if(e.target === $('#dzOverlay') && dzMode === 'ask') dzClose(); });
+  document.addEventListener('keydown', e=>{ if(e.key === 'Escape' && !$('#dzOverlay').hidden && dzMode === 'ask') dzClose(); });
+  // Another device deleted this farm: the server no longer knows it. Check, then offer to remove it here.
+  async function dzCheckGone(){
+    if(dzDeleting || !ghFarmName || !window.FarmKey) return false;
+    const info = await FarmKey.info(ghFarmName);
+    if(!info || info.setup) return false;
+    dzOpen('gone'); return true;
+  }
   function flushAllPending(){ try{ const st = store(); if(st) st.flush(); }catch(e){} try{ flushPendingReportsPush(); }catch(e){} }
 
   // ── Crew password state (2026-12-03): '1' set, '0' not set, null not known yet. Device-only farms have none. ──
@@ -11508,4 +11570,5 @@
   // First time on this device: no farm yet, so Cluckwise asks to set one up (or join a shared one)
   if(!CWFarms.current()){ CWStore.removeItem('farm'); openWelcome(false); }
   else { load(); setTimeout(crewPwRefresh, 2500); }
+  try{ const fl = CWStore.getItem('flash'); if(fl){ CWStore.removeItem('flash'); setTimeout(()=> showToast(fl), 600); } }catch(e){}
 })();

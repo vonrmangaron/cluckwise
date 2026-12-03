@@ -49,6 +49,7 @@ Then go to **Settings › Farm & staff**:
 - **Clean-out after:** days from chicks-in to clean-out, 52 to start with. Tap **Save** after changing it.
 - **Sheds:** your farm's sheds by number. Typing `1-8` adds sheds 1 to 8.
 - **Farms on this device:** switch farms, add another farm, or remove a farm from this device.
+- **Danger zone › Delete this farm:** deletes the farm for everyone: its jobs, batches, reports, photos, restore points, passwords and every signed-in device. Type the farm's name and the manager password to confirm. Only the manager of a farm can delete it, and only that farm: the server checks the device's manager key and the farm's own manager password, so no one can delete another farm. Other devices see "This farm was deleted" and the Crew app goes back to Join. The name is free to use again afterwards.
 
 ### Setting up a batch
 
@@ -104,6 +105,8 @@ Sharing needs the Cluckwise sync server, `worker/cluckwise-sync.js`, running as 
    - **Variables and Secrets:** add `GITHUB_TOKEN` as a *Secret* with the token from step 2, and `REPO` as *Text* with `your-name/cluckwise-data`.
    - **Bindings:** add the KV namespace `cluckwise-keys` as `KEYS`, and `cluckwise-photos` as `PHOTOS`.
 6. **Check the address:** make sure `SYNC_URL` in `js/config.js` matches the worker's address, for example `https://cluckwise-sync.<your-account>.workers.dev`.
+
+A farm's name can't be the start of another farm's name with a dash ("demo" and "demo-test-farm"), so one farm can never be mistaken for another.
 
 Every farm has a manager password from the start; the crew password can come later (the crew can't join until it's set). Each device signs in once and gets its own key, so the server never lets one farm's devices see another farm's data.
 

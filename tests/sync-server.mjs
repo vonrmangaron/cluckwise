@@ -22,6 +22,13 @@ globalThis.fetch = async (u, init) => {
   const m = /^\/repos\/[^/]+\/[^/]+(\/.*)?$/.exec(url.pathname); const rest = m[1] || '';
   const j = (o, s) => new Response(JSON.stringify(o), { status: s || 200, headers: { 'Content-Type': 'application/json' } });
   if (!rest) return j({ default_branch: 'main' });
+  const gm = (init && init.method) || 'GET';
+  // deleting a farm: one commit that drops its files (git data API)
+  if (rest === '/git/ref/heads/main') return j({ object: { sha: 'c' + n } });
+  if (rest.startsWith('/git/commits/') && gm === 'GET') return j({ tree: { sha: 't' + n } });
+  if (rest === '/git/trees' && gm === 'POST') { JSON.parse(init.body).tree.forEach(t => { if (t.sha === null) repo.delete(t.path); }); return j({ sha: 't' + (++n) }); }
+  if (rest === '/git/commits' && gm === 'POST') return j({ sha: 'c' + (++n) });
+  if (rest === '/git/refs/heads/main' && gm === 'PATCH') return j({ ref: 'refs/heads/main' });
   if (rest.startsWith('/git/trees/')) return j({ tree: [...repo.entries()].map(([path, f]) => ({ type: 'blob', path, sha: f.sha, size: f.content.length })) });
   const path = decodeURIComponent(rest.replace(/^\/contents\//, ''));
   const method = (init && init.method) || 'GET';

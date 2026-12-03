@@ -124,7 +124,7 @@
     joinFarm:'Farm name', joinPw:'Farm password', joinContinue:'Continue', joinChecking:'Checking…',
     joinName:'Your name', joinNameNote:'Your manager will see this name.', joinBtn:'Join farm', joinJoining:'Joining…', joinBack:'Back',
     joinNeedFarm:'Enter the farm name.', joinNeedPw:'Enter the farm password.', joinNeedName:'Enter your name.',
-    joinNotFound:'No farm with that name. Check the spelling with your manager.', joinNoCrew:'Your manager hasn\'t set a crew password yet. Ask them to set one, then try again.', joinWrongPw:'That password is not right. Ask your manager for the current one.',
+    joinNotFound:'No farm with that name. Check the spelling with your manager.', joinNoCrew:'Your manager hasn\'t set a crew password yet. Ask them to set one, then try again.', farmGone:'This farm was deleted by your manager. Ask them which farm to join now.', joinWrongPw:'That password is not right. Ask your manager for the current one.',
     joinOffline:'Could not reach the farm. Check your internet and try again.', joinFarmOk:'Farm found: {f}',
     joinNoPwYet:'This farm has no password yet, so you can join with just your name.',
     joinRemoved:'You were removed from this farm. Ask your manager for the password to join again.',
@@ -136,7 +136,7 @@
     joinFarm:'Nombre de la granja', joinPw:'Contraseña de la granja', joinContinue:'Continuar', joinChecking:'Verificando…',
     joinName:'Tu nombre', joinNameNote:'Tu encargado verá este nombre.', joinBtn:'Unirme a la granja', joinJoining:'Uniéndote…', joinBack:'Atrás',
     joinNeedFarm:'Escribe el nombre de la granja.', joinNeedPw:'Escribe la contraseña de la granja.', joinNeedName:'Escribe tu nombre.',
-    joinNotFound:'No hay ninguna granja con ese nombre. Revisa cómo se escribe con tu encargado.', joinNoCrew:'Tu encargado aún no ha puesto una contraseña para el equipo. Pídele que la ponga y vuelve a intentarlo.', joinWrongPw:'La contraseña no es correcta. Pide la contraseña actual a tu encargado.',
+    joinNotFound:'No hay ninguna granja con ese nombre. Revisa cómo se escribe con tu encargado.', joinNoCrew:'Tu encargado aún no ha puesto una contraseña para el equipo. Pídele que la ponga y vuelve a intentarlo.', farmGone:'Tu encargado borró esta granja. Pregúntale a qué granja unirte ahora.', joinWrongPw:'La contraseña no es correcta. Pide la contraseña actual a tu encargado.',
     joinOffline:'No se pudo conectar con la granja. Revisa tu internet e inténtalo de nuevo.', joinFarmOk:'Granja encontrada: {f}',
     joinNoPwYet:'Esta granja aún no tiene contraseña, así que puedes unirte solo con tu nombre.',
     joinRemoved:'Te quitaron de esta granja. Pide la contraseña a tu encargado para unirte de nuevo.',
@@ -148,7 +148,7 @@
     joinFarm:'Pangalan ng bukid', joinPw:'Password ng bukid', joinContinue:'Magpatuloy', joinChecking:'Sinusuri…',
     joinName:'Iyong pangalan', joinNameNote:'Makikita ng iyong manager ang pangalang ito.', joinBtn:'Sumali sa bukid', joinJoining:'Sumasali…', joinBack:'Bumalik',
     joinNeedFarm:'Ilagay ang pangalan ng bukid.', joinNeedPw:'Ilagay ang password ng bukid.', joinNeedName:'Ilagay ang iyong pangalan.',
-    joinNotFound:'Walang bukid na may ganyang pangalan. Itanong sa iyong manager ang tamang baybay.', joinNoCrew:'Wala pang crew password na itinakda ang iyong manager. Hilingin na magtakda siya, saka subukan ulit.', joinWrongPw:'Mali ang password. Hingin sa iyong manager ang kasalukuyang password.',
+    joinNotFound:'Walang bukid na may ganyang pangalan. Itanong sa iyong manager ang tamang baybay.', joinNoCrew:'Wala pang crew password na itinakda ang iyong manager. Hilingin na magtakda siya, saka subukan ulit.', farmGone:'Binura ng iyong manager ang bukid na ito. Itanong kung aling bukid ang sasalihan ngayon.', joinWrongPw:'Mali ang password. Hingin sa iyong manager ang kasalukuyang password.',
     joinOffline:'Hindi maabot ang bukid. Tingnan ang internet at subukan ulit.', joinFarmOk:'Nahanap ang bukid: {f}',
     joinNoPwYet:'Wala pang password ang bukid na ito, kaya puwede kang sumali gamit lang ang pangalan mo.',
     joinRemoved:'Tinanggal ka sa bukid na ito. Hingin sa iyong manager ang password para makasali ulit.',
@@ -202,7 +202,7 @@
     joinFarm:'Nama peternakan', joinPw:'Kata sandi peternakan', joinContinue:'Lanjut', joinChecking:'Memeriksa…',
     joinName:'Nama Anda', joinNameNote:'Manajer Anda akan melihat nama ini.', joinBtn:'Gabung', joinJoining:'Bergabung…', joinBack:'Kembali',
     joinNeedFarm:'Masukkan nama peternakan.', joinNeedPw:'Masukkan kata sandi peternakan.', joinNeedName:'Masukkan nama Anda.',
-    joinNotFound:'Tidak ada peternakan dengan nama itu. Cek ejaannya dengan manajer Anda.', joinNoCrew:'Manajer Anda belum membuat kata sandi kru. Minta dia membuatnya, lalu coba lagi.', joinWrongPw:'Kata sandi salah. Minta kata sandi terbaru ke manajer Anda.',
+    joinNotFound:'Tidak ada peternakan dengan nama itu. Cek ejaannya dengan manajer Anda.', joinNoCrew:'Manajer Anda belum membuat kata sandi kru. Minta dia membuatnya, lalu coba lagi.', farmGone:'Peternakan ini sudah dihapus oleh manajer Anda. Tanyakan peternakan mana yang harus Anda ikuti sekarang.', joinWrongPw:'Kata sandi salah. Minta kata sandi terbaru ke manajer Anda.',
     joinOffline:'Tidak dapat terhubung ke peternakan. Periksa internet dan coba lagi.', joinFarmOk:'Peternakan ditemukan: {f}',
     joinNoPwYet:'Peternakan ini belum punya kata sandi, jadi Anda bisa bergabung hanya dengan nama.',
     joinRemoved:'Anda telah dikeluarkan dari peternakan ini. Minta kata sandi ke manajer untuk bergabung lagi.',
@@ -417,7 +417,7 @@
     const icon = (isDay === 0 && (kind === 'clear' || kind === 'mostlyClear')) ? '🌙' : WX_ICONS[kind];
     return [icon, t('wx_' + kind)];
   }
-  const APP_VERSION = '1.3.0';
+  const APP_VERSION = '1.4.0';
   const WX_TTL = 30 * 60 * 1000;
   let weatherData = null;
   let weatherFetchInFlight = false;
@@ -3271,6 +3271,16 @@
     text: k=> t({ wrong:'fkWrong', left:'fkLeft', left1:'fkLeft1', wait:'fkWait', wait1:'fkWait1', noSetup:'fkNoSetup', offline:'fkOffline' }[k]),
     onRefused: j=>{
       if(joinShowing()) return;
+      if(j.noFarm){
+        // The manager deleted the farm: check with the server, then back to Join with a note.
+        FarmKey.info(ghFarmName).then(info=>{
+          if(!info || info.setup){ askFarmPassword('locked'); return; }
+          try{ FarmKey.set(ghFarmName, 'worker', null); }catch(e){}
+          saveMember(null); ghPath = null; updateGithubStatusUI();
+          showJoin('', t('farmGone'));
+        });
+        return;
+      }
       if(j.signedOut){
         // Removed or signed out by the manager: join again (farm password and name).
         const me = loadMember();

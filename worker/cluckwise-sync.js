@@ -8,7 +8,7 @@
 //   KEYS          (KV binding)   farm passwords and signed-in devices
 //   PHOTOS        (KV binding)   problem-report photos (one shrunk JPEG per report, kept KEEP_DAYS)
 //
-// Every farm is protected from the start: a farm is made with a manager password and a crew password,
+// Every farm is protected from the start: a farm is made with a manager password (the crew password can come later),
 // and every request needs the key a device gets when it signs in. No key ever reaches another farm.
 //
 // Farm files (the apps name a file "<farm>" or "<farm>-<part>"; the server works out the farm from the name):
@@ -28,6 +28,8 @@
 //   join    { farm, role:'manager'|'worker', password, deviceId, name, device } → { key, role, deviceId }
 //   leave   (with key) this device signs itself out
 //   manage  (manager key) { op:'status' | 'passwords' | 'revoke' | 'signoutAll' }
+//           { op:'deleteFarm', confirm:<farm name>, password:<manager password> }  deletes the caller's own farm:
+//           its files, photos, passwords and every signed-in device. Only ever the farm the calling key belongs to.
 //
 // A device sends X-Farm-Device and X-Farm-Key with every request.
 //   - A wrong or removed key is refused (401 { signedOut:true }); no key → 401 { needKey:true }.
@@ -140,6 +142,32 @@ function github(env) {
       (tree.tree || []).forEach(t => { if (t.type !== 'blob') return; const slug = slugForPath(farm, t.path); if (slug) files.push({ name: `${slug}.json`, sha: t.sha, size: t.size || 0 }); });
       return { files };
     },
+    // Delete every file under <farm>/ in one commit (deleting a farm). Paths are matched on "<farm>/" exactly,
+    // so "riverside" never touches "riverside-north/". → { removed } or { error }
+    async removeFarm(farm) {
+      const info = await fetch(api, { headers }).then(r => r.json()).catch(() => ({}));
+      const branch = encodeURIComponent(info.default_branch || 'main');
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const ref = await fetch(`${api}/git/ref/heads/${branch}`, { headers });
+        if (!ref.ok) return { error: ref.status };
+        const head = (await ref.json()).object.sha;
+        const commit = await fetch(`${api}/git/commits/${head}`, { headers }).then(r => r.json());
+        const baseTree = commit.tree && commit.tree.sha;
+        const tree = await fetch(`${api}/git/trees/${baseTree}?recursive=1`, { headers }).then(r => r.json());
+        if (!tree.tree || tree.truncated) return { error: 'tree' };
+        const paths = tree.tree.filter(t => t.type === 'blob' && t.path.startsWith(farm + '/')).map(t => t.path);
+        if (!paths.length) return { removed: 0 };
+        const post = (u, body, method) => fetch(u, { method: method || 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const nt = await post(`${api}/git/trees`, { base_tree: baseTree, tree: paths.map(path => ({ path, mode: '100644', type: 'blob', sha: null })) });
+        if (!nt.ok) return { error: nt.status };
+        const nc = await post(`${api}/git/commits`, { message: `Cluckwise: farm ${farm} deleted by its manager`, tree: (await nt.json()).sha, parents: [head] });
+        if (!nc.ok) return { error: nc.status };
+        const up = await post(`${api}/git/refs/heads/${branch}`, { sha: (await nc.json()).sha }, 'PATCH');
+        if (up.ok) return { removed: paths.length };
+        if (up.status !== 422 && up.status !== 409) return { error: up.status };   // someone saved meanwhile: try again
+      }
+      return { error: 'busy' };
+    },
   };
 }
 
@@ -190,11 +218,12 @@ async function issueKey(env, farm, rec, role, b) {
   return { key, role, deviceId };
 }
 
-// Which farm a file belongs to: the leading part of its name that is a farm ("riverside" in "riverside-reports").
+// Which farm a file belongs to: the longest leading part of its name that is a farm ("riverside" in
+// "riverside-reports"). Longest first, so a farm called "demo" never takes "demo-test-farm"'s files.
 async function resolveFarm(env, fileSlug) {
   if (!fileSlug) return { farm: null, rec: null };
   const parts = fileSlug.split('-');
-  for (let i = 1; i <= Math.min(parts.length, 8); i++) {
+  for (let i = Math.min(parts.length, 8); i >= 1; i--) {
     const farm = parts.slice(0, i).join('-');
     const rec = await getJson(env, farmKey(farm));
     if (rec) return { farm, rec };
@@ -205,6 +234,8 @@ async function resolveFarm(env, fileSlug) {
 // Who is calling: { role:'manager'|'worker', deviceId, dev } or { refuse: Response }
 async function whoIsCalling(request, env, farm, rec, ctx) {
   if (!farm || !rec) return { refuse: json({ error: 'There is no farm with that name on the server', needKey: true, noFarm: true }, 401) };
+  // being deleted by its manager (a few seconds; a deletion that never finished stops counting after 5 minutes)
+  if (rec.deleting && Date.now() - rec.deleting < 5 * 60e3) return { refuse: json({ error: 'This farm is being deleted', deleting: true }, 423) };
   const deviceId = request.headers.get('X-Farm-Device');
   const key = request.headers.get('X-Farm-Key');
   if (!deviceId || !key) return { refuse: json({ error: 'Sign in to the farm first', needKey: true }, 401) };
@@ -252,6 +283,8 @@ async function handleAction(action, request, env, ctx, gh) {
     if (await getJson(env, farmKey(farm))) return json({ error: 'That farm name is already taken', exists: true }, 409);
     // a farm name that starts like an existing farm's file ("riverside-reports") would mix their files up
     if ((await resolveFarm(env, farm)).farm) return json({ error: 'That farm name is already taken', exists: true }, 409);
+    // …and the other way round: "demo" when "demo-test-farm" exists
+    if ((await env.KEYS.list({ prefix: `farm:${farm}-`, limit: 1 })).keys.length) return json({ error: 'That farm name is already taken', exists: true }, 409);
     const ipKey = `setup:ip:${request.headers.get('CF-Connecting-IP') || 'unknown'}`;
     const made = (await getJson(env, ipKey)) || { n: 0 };
     if (made.n >= MAX_SETUPS_PER_HOUR) return json({ error: 'Too many new farms from this network. Try again in an hour.', wait: true }, 429);
@@ -354,6 +387,30 @@ async function handleAction(action, request, env, ctx, gh) {
       cursor = page.list_complete ? null : page.cursor;
     } while (cursor);
     return json({ ok: true, removed: n });
+  }
+
+  if (b.op === 'deleteFarm') {
+    // Only the caller's own farm: `farm` is the farm this device's key was found under (dev:<farm>:<device>),
+    // and the password has to be that farm's manager password. A key from another farm never gets this far.
+    if (slugify(b.confirm) !== farm) return json({ error: 'Type the farm name exactly to confirm.', confirm: true }, 400);
+    const fk = failKeys(farm, request, { deviceId: who.deviceId }), wait = await lockLeft(env, fk);
+    if (wait) return lockedReply(wait);
+    if (!(await checkPassword(rec.mgrPw, b.password))) return wrongReply(await noteFail(env, fk), { wrongPassword: true });
+    // 1. Stop every device saving while the files go. 2. The files, in one commit — if that fails nothing else
+    //    is deleted (a new farm with this name must never find old files). 3. Photos, devices, the farm record.
+    await putJson(env, farmKey(farm), { ...rec, deleting: Date.now() });
+    const files = await gh.removeFarm(farm);
+    if (files.error) { await putJson(env, farmKey(farm), rec); return json({ error: "The farm's files couldn't be deleted, so nothing was deleted. Try again in a minute." }, 502); }
+    const dropAll = async (store, prefix) => {
+      let cursor, n = 0;
+      do { const page = await store.list({ prefix, cursor }); for (const k of page.keys) { await store.delete(k.name); n++; } cursor = page.list_complete ? null : page.cursor; } while (cursor);
+      return n;
+    };
+    const photos = env.PHOTOS ? await dropAll(env.PHOTOS, `${farm}/`) : 0;
+    const devices = await dropAll(env.KEYS, `dev:${farm}:`);
+    await dropAll(env.KEYS, `fail:${farm}:`);
+    await env.KEYS.delete(farmKey(farm));
+    return json({ ok: true, deleted: farm, files: files.removed, photos, devices });
   }
 
   if (b.op === 'lock') return json({ ok: true, locked: true });   // every Cluckwise farm is always protected

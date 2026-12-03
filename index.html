@@ -298,6 +298,26 @@
   <div class="mlog-main" id="mlogMain"></div>
   <div class="prep-main" id="prepMain" hidden></div>
 </section>
+<div class="dz-overlay" id="dzOverlay" hidden>
+  <div class="dz-box" role="alertdialog" aria-modal="true" aria-labelledby="dzTitle" aria-describedby="dzText">
+    <div class="dz-head"><span class="dz-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg></span><h2 id="dzTitle">Delete this farm?</h2></div>
+    <div class="dz-body" id="dzAsk">
+      <p id="dzText">This deletes <b class="dz-farm"></b> from the server for everyone, for good:</p>
+      <ul class="dz-list"><li>every job, batch, report and photo</li><li>restore points and past batches</li><li>the manager and crew passwords; every device and crew phone is signed out</li></ul>
+      <p class="dz-tip">Want a copy first? <button type="button" class="dz-link" id="dzBackup" title="Download everything in this farm as one file">Download a backup</button></p>
+      <label for="dzName">Type <b class="dz-farm"></b> to confirm</label>
+      <input type="text" id="dzName" autocomplete="off" autocapitalize="off" spellcheck="false" title="Type the farm name exactly as shown">
+      <label for="dzPw">Manager password</label>
+      <input type="password" id="dzPw" autocomplete="current-password" title="This farm's manager password">
+      <div class="dz-err" id="dzErr" role="alert" hidden></div>
+    </div>
+    <div class="dz-body" id="dzGone" hidden>
+      <p><b class="dz-farm"></b> was deleted by its manager. It's no longer on the server.</p>
+      <p class="dz-tip">Remove it from this device to carry on. If you didn't expect this, ask the farm's manager.</p>
+    </div>
+    <div class="dz-foot"><button type="button" class="btn-ghost" id="dzCancel" title="Close without deleting">Cancel</button><button type="button" class="dz-go" id="dzGo" disabled title="Delete this farm for everyone">Delete farm</button><button type="button" class="dz-go" id="dzForget" hidden title="Remove the deleted farm from this device">Remove from this device</button></div>
+  </div>
+</div>
 <div class="form-modal prep-modal pmt-rpm" id="prepRpModal" role="dialog" aria-modal="true" aria-labelledby="prepRpTitle">
   <div class="form-modal-head"><h2 id="prepRpTitle">Maintenance report</h2><button type="button" data-prep-close aria-label="Close">✕</button></div>
   <div class="form-modal-body" id="prepRpBody"></div>
@@ -611,7 +631,13 @@
       <div class="st-card">
         <div class="cf-farms" id="cfFarmList"></div>
         <div class="st-row"><div class="st-row-text"><span class="st-label">Another farm</span><span class="st-hint">Set up a new farm, or join one that is already shared</span></div><button type="button" class="st-btn" id="cfAddFarm">Add a farm</button></div>
-        <div class="st-row"><div class="st-row-text"><span class="st-label">Remove this farm from this device</span><span class="st-hint" id="cfRemoveHint"></span></div><button type="button" class="st-btn st-btn-danger" id="cfRemoveFarm">Remove</button></div>
+        <div class="st-row"><div class="st-row-text"><span class="st-label">Remove this farm from this device</span><span class="st-hint" id="cfRemoveHint"></span></div><button type="button" class="st-btn st-btn-danger" id="cfRemoveFarm" title="Forget this farm on this device only">Remove</button></div>
+      </div>
+      <div id="cfDanger" hidden>
+        <span class="cs2-seck dz-seck">Danger zone</span>
+        <div class="st-card dz-card">
+          <div class="st-row"><div class="st-row-text"><span class="st-label">Delete this farm</span><span class="st-hint">Deletes <b id="cfDangerName"></b> for everyone: jobs, batches, reports, photos, restore points, passwords and every signed-in device, crew phones too. Only this farm; other farms aren't touched. This can't be undone.</span></div><button type="button" class="st-btn st-btn-danger" id="cfDeleteFarm" title="Delete this farm from the server for everyone (asks for the manager password)">Delete farm…</button></div>
+        </div>
       </div>
     </section>
 
